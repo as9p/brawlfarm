@@ -146,15 +146,15 @@ describe("Toaster", () => {
     const bar = drainBar(container);
     // The first paint is the full width with nothing to animate, so the browser has a
     // value to sweep from once the transition arrives.
-    expect(bar.style.width).toBe("100%");
+    expect(bar.style.transform).toBe("scaleX(1)");
     expect(bar.style.transition).toBe("");
     // jsdom runs requestAnimationFrame off a timer, so the frames the drain waits for only
     // come round when the clock does.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(50);
     });
-    expect(bar.style.width).toBe("0%");
-    expect(bar.style.transition).toBe(`width ${String(TOAST_MS)}ms linear`);
+    expect(bar.style.transform).toBe("scaleX(0)");
+    expect(bar.style.transition).toBe(`transform ${String(TOAST_MS)}ms linear`);
   });
 
   it("holds the hairline still for a reader who asked for less motion", async () => {
@@ -164,11 +164,11 @@ describe("Toaster", () => {
       toast("Plan saved");
     });
     const bar = drainBar(container);
-    expect(bar.style.width).toBe("100%");
+    expect(bar.style.transform).toBe("scaleX(1)");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(50);
     });
-    expect(bar.style.width).toBe("100%");
+    expect(bar.style.transform).toBe("scaleX(1)");
     expect(bar.style.transition).toBe("");
   });
 

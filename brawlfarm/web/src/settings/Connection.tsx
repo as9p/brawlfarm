@@ -31,7 +31,7 @@ import {
 import { getConnection } from "../api/connection";
 import { scanSetup } from "../api/setup";
 import type { ConnectionCheck, ScanResponse } from "../api/types";
-import { Button } from "../components/ui/Button";
+import { Button, buttonClass } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { ErrorBlock } from "../components/ui/ErrorBlock";
 import { Field } from "../components/ui/Field";
@@ -144,7 +144,7 @@ export function Connection({ settingsPatch }: { settingsPatch: SettingsPatch }) 
             )}
             <Link
               to="/setup"
-              className="inline-flex h-8 items-center rounded-[6px] border border-line bg-panel-2 px-3 text-[13px] font-medium text-text transition-colors duration-[120ms] hover:border-accent"
+              className={buttonClass("secondary", "md")}
             >
               Run setup again
             </Link>

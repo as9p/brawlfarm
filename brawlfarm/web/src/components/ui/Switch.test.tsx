@@ -60,9 +60,9 @@ describe("Switch", () => {
     const off = look(false, false);
     expect(on.track).toContain("bg-accent");
     expect(on.thumb).toContain("bg-accent-ink");
-    expect(on.thumb).toContain("left-3.5");
+    expect(on.thumb).toContain("translate-x-3");
     expect(off.track).toContain("bg-panel-2");
-    expect(off.thumb).toContain("left-0.5");
+    expect(off.thumb).toContain("translate-x-0");
     expect(on.track).toContain("hover:border-muted");
     expect(off.track).toContain("hover:border-muted");
   });
@@ -81,8 +81,8 @@ describe("Switch", () => {
   });
 
   it("still reads as on while disabled: grey, but the thumb stays to the right", () => {
-    expect(look(true, true).thumb).toContain("left-3.5");
-    expect(look(false, true).thumb).toContain("left-0.5");
+    expect(look(true, true).thumb).toContain("translate-x-3");
+    expect(look(false, true).thumb).toContain("translate-x-0");
   });
 
   it("tells all four states apart", () => {

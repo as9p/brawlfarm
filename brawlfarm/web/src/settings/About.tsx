@@ -102,7 +102,7 @@ export function About({ settingsPatch }: { settingsPatch: SettingsPatch }) {
                 aria-checked={selected}
                 tabIndex={index === tabStop ? 0 : -1}
                 onClick={() => choose(entry.value)}
-                className={`rounded-[10px] border p-3 text-left transition-colors duration-[120ms] ${
+                className={`rounded-[10px] border p-3 text-left press ${
                   selected ? "border-accent bg-panel-2" : "border-line bg-panel hover:border-accent"
                 }`}
               >

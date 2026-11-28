@@ -122,7 +122,7 @@ export function Field({
             type="button"
             aria-label={revealed ? "Hide" : "Show"}
             onClick={() => setRevealed((on) => !on)}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-line bg-panel-2 text-muted transition-colors duration-[120ms] hover:text-text"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-line bg-panel-2 text-muted press hover:text-text"
           >
             {revealed ? (
               <EyeOff size={16} strokeWidth={1.6} aria-hidden="true" />

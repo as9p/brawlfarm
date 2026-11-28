@@ -85,7 +85,7 @@ export function StatsToolbar({
                 aria-disabled={last || undefined}
                 title={last ? "Keep at least one" : undefined}
                 onClick={() => toggle(name)}
-                className={`h-6 rounded-[6px] border border-line px-2 font-mono text-[12px] transition-colors duration-[120ms] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${
+                className={`h-6 rounded-[6px] border border-line px-2 font-mono text-[12px] press aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${
                   on ? "bg-panel-2 text-text" : "bg-panel text-muted hover:text-text"
                 }`}
               >

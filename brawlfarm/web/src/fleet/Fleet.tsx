@@ -20,7 +20,7 @@ import { startInstance, stopInstance } from "../api/instances";
 import { queryKeys } from "../api/queries";
 import { getStatsToday } from "../api/stats";
 import { useInstances } from "../api/useInstances";
-import { Button } from "../components/ui/Button";
+import { Button, buttonClass } from "../components/ui/Button";
 import { ErrorBlock } from "../components/ui/ErrorBlock";
 import { openAlertsDrawer } from "../lib/alertsDrawer";
 import { NO_INSTANCES_YET } from "../lib/copy";
@@ -150,7 +150,7 @@ export function Fleet() {
               a new tab on a middle click like every other link does. */}
           <Link
             to="/setup"
-            className="inline-flex h-8 items-center gap-1.5 rounded-[6px] bg-accent px-3 text-[13px] font-medium text-accent-ink transition-[background-color,border-color,color] duration-[120ms] hover:brightness-110"
+            className={buttonClass("primary", "md")}
           >
             Open setup
           </Link>

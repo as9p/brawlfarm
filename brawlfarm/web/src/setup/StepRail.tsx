@@ -32,7 +32,7 @@ export function StepRail({ index, done, onGo }: StepRailProps) {
               disabled={!reachable}
               aria-current={here ? "step" : undefined}
               onClick={() => onGo(step.id)}
-              className={`inline-flex w-full items-center gap-2 whitespace-nowrap rounded-[6px] px-2 py-1.5 text-left text-[13px] transition-colors duration-[120ms] disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`inline-flex w-full items-center gap-2 whitespace-nowrap rounded-[6px] px-2 py-1.5 text-left text-[13px] press disabled:cursor-not-allowed disabled:opacity-50 ${
                 here ? "bg-panel-2 text-accent" : "text-muted hover:text-text"
               }`}
             >

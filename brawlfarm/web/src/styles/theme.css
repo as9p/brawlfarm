@@ -59,6 +59,50 @@
   /* One radius rule: 6 px for controls (button, input, switch, segment), 10 px for panels,
      dialogs, drawers and toasts, 999 px for chips. Chips stay shorter than buttons. */
   --radius-control: 6px; --radius-panel: 10px; --radius-chip: 999px;
+  /* Motion. Two curves, both critically damped (they settle without overshoot): `fluid`
+     for small things answering a press or a hover, `sheet` for a panel or dialog arriving,
+     which starts fast and lands softly. Times live in the class names: 100 ms for a press,
+     150 ms for colour and small moves, 240 ms for a panel arriving, 200 ms for one leaving
+     (things leave faster than they arrive, so the page is never waiting on them). */
+  --ease-fluid: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Pressed feedback on pointer-down. A control the pointer is holding shrinks a touch, so
+   the press is seen before the click lands. Transform only, and nothing when disabled. */
+@utility press {
+  transition-property: background-color, border-color, color, opacity, scale;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-fluid);
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    scale: 0.97;
+    transition-duration: 100ms;
+  }
+}
+
+/* A page's content arriving: a short fade and a 4 px rise, so a route change reads as the
+   page landing rather than a cut. Plays once per mount. Fill is `backwards`, not `both`: the
+   end state is the natural one, and a fill that outlives the animation would keep a stacking
+   context around the whole page. */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+@utility page-in {
+  animation: page-in 220ms var(--ease-fluid) backwards;
+}
+
+/* A toast arriving from the bottom edge it sits against. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@utility toast-in {
+  animation: toast-in 200ms var(--ease-sheet) both;
 }
 
 /* The two text roles. t-figure is for figures, ids, ports, tags and times; t-name is for
@@ -109,11 +153,34 @@
   }
 }
 
+/* Less motion is not no feedback: nothing slides, scales or rises, but colour and opacity
+   still change gently, so a panel cross-fades in place instead of cutting. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    transition-duration: 0ms !important;
     animation-duration: 0ms !important;
+    transition-property: opacity, color, background-color, border-color !important;
+  }
+  .press:active {
+    scale: none !important;
+  }
+}
+
+/* More contrast: hairlines and quiet text step up so edges and labels hold. */
+@media (prefers-contrast: more) {
+  :root {
+    --line: #4A5466;
+    --muted: #B3BCCB;
+  }
+  :root[data-theme="light"] {
+    --line: #8C95A3;
+    --muted: #3E4551;
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --line: #8C95A3;
+    --muted: #3E4551;
   }
 }

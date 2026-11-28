@@ -147,7 +147,7 @@ export function Calibration() {
               type="button"
               aria-pressed={on}
               onClick={() => setPicked(inst.name)}
-              className={`h-6 rounded-[6px] border border-line px-2 font-mono text-[12px] transition-colors duration-[120ms] ${
+              className={`h-6 rounded-[6px] border border-line px-2 font-mono text-[12px] press ${
                 on ? "bg-panel-2 text-text" : "bg-panel text-muted hover:text-text"
               }`}
             >

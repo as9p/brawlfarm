@@ -179,7 +179,7 @@ export function Thumb({
           src={url}
           alt={`${name} screen`}
           data-private=""
-          className={`h-full w-full object-cover transition-opacity duration-[120ms] ${dimmed ? "opacity-40" : ""}`}
+          className={`h-full w-full object-cover transition-opacity duration-150 ${dimmed ? "opacity-40" : ""}`}
         />
       )}
       {/* One stack, not two overlays: a broken adb and a scheduled break happen together

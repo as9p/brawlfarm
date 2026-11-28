@@ -1,6 +1,6 @@
 /** The alerts drawer's frame: a modal dialog that traps focus, closes on Escape and
  * closes when the scrim is clicked. */
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -80,6 +80,29 @@ describe("Drawer", () => {
       </Drawer>,
     );
     expect(screen.getByRole("button", { name: "Dismiss" })).toHaveFocus();
+  });
+
+  it("stays mounted, inert and hidden while it slides out, then unmounts", async () => {
+    vi.useFakeTimers();
+    try {
+      const panel = (open: boolean) => (
+        <Drawer open={open} onClose={vi.fn()} title="Alerts">
+          <p>rows</p>
+        </Drawer>
+      );
+      const { rerender } = render(panel(true));
+      rerender(panel(false));
+      // On its way out: no longer a dialog to assistive tech, and nothing in it clickable.
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByText("rows").closest("[inert]")).not.toBeNull();
+      // jsdom fires no transitionend, so the fallback timer has to finish the exit.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(screen.queryByText("rows")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("locks the page behind it and puts the body back the way it found it", () => {
