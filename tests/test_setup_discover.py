@@ -147,6 +147,7 @@ def test_parse_mumu_vms_reads_port_and_display_per_instance(tmp_path: Path) -> N
     _mumu_instance(vms, "MuMuPlayerGlobal-12.0-1", "16416", None)
     _mumu_instance(vms, "MuMuPlayerGlobal-12.0-2", None, "1280:720:320")
     (vms / "not-an-instance").mkdir()
+    (vms / "backup-2").mkdir()  # ends in -<digits> but is not MuMu's folder shape
     (vms / "MuMuPlayerGlobal-12.0-3").mkdir()  # no configs at all: still listed, no port
     found = discover.parse_mumu_vms(vms)
     assert [d.name for d in found] == ["MuMu0", "MuMu1", "MuMu2", "MuMu3"]

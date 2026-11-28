@@ -33,7 +33,7 @@ _DEVICE_RE = re.compile(r"^127\.0\.0\.1:(\d+)\s+device\s*$")
 # "<build>-<android>-<index>" (MuMuPlayerGlobal-15.0-0 on this PC). The index is the
 # number mumu-cli takes with -v. The adb port is MuMu's own port forward, read from the
 # file rather than computed (16384 + 32 * index is the usual layout, not a promise).
-_MUMU_DIR_RE = re.compile(r"-(\d+)$")
+_MUMU_DIR_RE = re.compile(r"^MuMuPlayer[A-Za-z]*-[\d.]+-(\d+)$")
 _MUMU_UNINSTALL_KEYS = ("MuMuPlayerGlobal", "MuMuPlayer")
 _MUMU_DEFAULT_DIR = Path("Netease") / "MuMuPlayer"
 
