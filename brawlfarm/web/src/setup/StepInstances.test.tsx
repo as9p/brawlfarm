@@ -21,9 +21,11 @@ const TWO: ScanResponse = {
   adb_path: ADB,
   adb_found: true,
   conf_found: true,
+  mumu_found: false,
   instances: [
     {
       name: "Pie64",
+      emulator: "bluestacks",
       display_name: "Nougat 64",
       adb_port: 5555,
       width: 1600,
@@ -33,6 +35,7 @@ const TWO: ScanResponse = {
     },
     {
       name: "Pie64_3",
+      emulator: "bluestacks",
       display_name: "Nougat 64 3",
       adb_port: 5585,
       width: null,
@@ -47,6 +50,7 @@ const NONE: ScanResponse = {
   adb_path: ADB,
   adb_found: true,
   conf_found: false,
+  mumu_found: false,
   instances: [],
 };
 
@@ -129,12 +133,20 @@ describe("Setup step 2: Instances", () => {
     // By heading, because the step rail beside it carries the same word as a button.
     expect(await screen.findByRole("heading", { name: "Instances" })).toBeInTheDocument();
     expect(
-      screen.getByText("Pick the BlueStacks instances brawlfarm should farm."),
+      screen.getByText("Pick the BlueStacks or MuMu instances brawlfarm should farm."),
     ).toBeInTheDocument();
     expect(await screen.findByText("Pie64")).toBeInTheDocument();
 
     const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent);
-    expect(headers).toEqual(["select", "Name", "Display name", "ADB port", "Status", "test"]);
+    expect(headers).toEqual([
+      "select",
+      "Name",
+      "Emulator",
+      "Display name",
+      "ADB port",
+      "Status",
+      "test",
+    ]);
     expect(within(row("Pie64")).getByText("Nougat 64")).toBeInTheDocument();
     expect(within(row("Pie64")).getByText("5555")).toBeInTheDocument();
     // The scan said this one answers, so it starts at Reachable; the other was not probed
@@ -170,7 +182,7 @@ describe("Setup step 2: Instances", () => {
     await landOnInstances();
     expect(
       await screen.findByText(
-        "No instances found. Start a BlueStacks instance, enable ADB, then Scan again.",
+        "No BlueStacks or MuMu found. Install one, start an instance, then Scan again.",
       ),
     ).toBeInTheDocument();
 
@@ -186,7 +198,78 @@ describe("Setup step 2: Instances", () => {
       expect(puts(calls)).toHaveLength(1);
     });
     // Named after the port, which is the only thing known about it.
-    expect(puts(calls)[0].instances).toEqual([{ name: "5605", adb_port: 5605, player_tag: "" }]);
+    expect(puts(calls)[0].instances).toEqual([
+      { name: "5605", emulator: "bluestacks", adb_port: 5605, player_tag: "" },
+    ]);
+  });
+
+  it("takes a hand-added port on MuMu's ladder for MuMu and any other for BlueStacks", async () => {
+    const { calls } = server({ scan: NONE });
+    await landOnInstances();
+    await screen.findByText(
+      "No BlueStacks or MuMu found. Install one, start an instance, then Scan again.",
+    );
+
+    for (const port of ["16384", "5555"]) {
+      await userEvent.click(screen.getByRole("button", { name: "Add a port" }));
+      await userEvent.type(screen.getByLabelText("ADB port"), port);
+      await userEvent.click(screen.getByRole("button", { name: "Add" }));
+      await userEvent.click(await screen.findByRole("checkbox", { name: port }));
+    }
+    expect(within(row("16384")).getByText("MuMu")).toBeInTheDocument();
+    expect(within(row("5555")).getByText("BlueStacks")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => {
+      expect(puts(calls)).toHaveLength(1);
+    });
+    expect(puts(calls)[0].instances).toEqual([
+      { name: "16384", emulator: "mumu", adb_port: 16384, player_tag: "" },
+      { name: "5555", emulator: "bluestacks", adb_port: 5555, player_tag: "" },
+    ]);
+  });
+
+  it("labels a scanned MuMu row and writes it as MuMu", async () => {
+    const { calls } = server({
+      scan: {
+        ...TWO,
+        mumu_found: true,
+        instances: [
+          ...TWO.instances,
+          {
+            name: "MuMu0",
+            emulator: "mumu",
+            display_name: "MuMu 0",
+            adb_port: 16384,
+            width: 1600,
+            height: 900,
+            dpi: 240,
+            online: true,
+          },
+        ],
+      },
+    });
+    await landOnInstances();
+    expect(await screen.findByText("MuMu0")).toBeInTheDocument();
+    expect(within(row("MuMu0")).getByText("MuMu")).toBeInTheDocument();
+    expect(within(row("Pie64")).getByText("BlueStacks")).toBeInTheDocument();
+
+    await userEvent.click(within(row("MuMu0")).getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => {
+      expect(puts(calls)).toHaveLength(1);
+    });
+    expect(puts(calls)[0].instances).toEqual([
+      { name: "MuMu0", emulator: "mumu", adb_port: 16384, player_tag: "" },
+    ]);
+  });
+
+  it("names only the emulator that was found when its table is empty", async () => {
+    server({ scan: { ...NONE, mumu_found: true } });
+    await landOnInstances();
+    expect(
+      await screen.findByText("No instances found. Start a MuMu instance, then Scan again."),
+    ).toBeInTheDocument();
   });
 
   it("keeps Continue shut until a row is ticked, then writes the ticked rows", async () => {
@@ -205,8 +288,8 @@ describe("Setup step 2: Instances", () => {
       expect(puts(calls)).toHaveLength(1);
     });
     expect(puts(calls)[0].instances).toEqual([
-      { name: "Pie64", adb_port: 5555, player_tag: "" },
-      { name: "Pie64_3", adb_port: 5585, player_tag: "" },
+      { name: "Pie64", emulator: "bluestacks", adb_port: 5555, player_tag: "" },
+      { name: "Pie64_3", emulator: "bluestacks", adb_port: 5585, player_tag: "" },
     ]);
     expect(current().instances).toHaveLength(2);
     await waitFor(() => {
@@ -229,7 +312,7 @@ describe("Setup step 2: Instances", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(
-      await screen.findByText("brawlfarm talks to BlueStacks through adb."),
+      await screen.findByText("brawlfarm talks to BlueStacks or MuMu through adb."),
     ).toBeInTheDocument();
   });
 });

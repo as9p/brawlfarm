@@ -62,7 +62,7 @@ describe("Settings", () => {
     );
     expect(await screen.findByRole("heading", { level: 1, name: "Instances" })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByText("Which BlueStacks instances brawlfarm farms.")).toBeInTheDocument();
+    expect(screen.getByText("Which BlueStacks and MuMu instances brawlfarm farms.")).toBeInTheDocument();
   });
 
   it("shows no saved caption until something has been saved", async () => {

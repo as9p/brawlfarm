@@ -24,6 +24,7 @@ const NO_SCAN: ScanResponse = {
   adb_path: "C:/adb.exe",
   adb_found: true,
   conf_found: true,
+  mumu_found: false,
   instances: [],
 };
 
@@ -92,16 +93,17 @@ describe("Settings > Instances", () => {
 
     const cells = within(pie64_1).getAllByRole("cell");
     expect(cells[0]).toHaveTextContent("Pie64_1");
-    expect(cells[1]).toHaveTextContent("5565");
+    expect(cells[1]).toHaveTextContent("BlueStacks");
+    expect(cells[2]).toHaveTextContent("5565");
     // Relative to the home folder, never an absolute path: that path names a user.
-    expect(cells[3]).toHaveTextContent("instances/Pie64_1");
+    expect(cells[4]).toHaveTextContent("instances/Pie64_1");
     expect(within(pie64_1).getByText("Offline")).toBeInTheDocument();
     expect(within(pie64).getByText("Farming")).toBeInTheDocument();
 
     const tag = within(pie64).getByDisplayValue("#2P0YLQ9");
     expect(tag).toHaveAttribute("id", "instance-tag-Pie64");
     // The screenshot pass blurs it before the shot.
-    expect(within(pie64).getAllByRole("cell")[2].querySelector("[data-private]")).not.toBeNull();
+    expect(within(pie64).getAllByRole("cell")[3].querySelector("[data-private]")).not.toBeNull();
   });
 
   it("shows an instance the supervisor has not listed yet as Stopped", async () => {
@@ -119,7 +121,7 @@ describe("Settings > Instances", () => {
     server({ doc: makeSettings({ instances: [] }) });
     mount();
     expect(
-      await screen.findByText("No instances yet. Add one or scan for BlueStacks."),
+      await screen.findByText("No instances yet. Add one or scan for BlueStacks and MuMu."),
     ).toBeInTheDocument();
   });
 
@@ -140,6 +142,7 @@ describe("Settings > Instances", () => {
     });
     expect(puts(calls)[0].instances[1]).toEqual({
       name: "Pie64_1",
+      emulator: "bluestacks",
       adb_port: 5575,
       player_tag: "2P0YLQ9", // the model puts the # back and upper-cases it
     });
@@ -179,6 +182,128 @@ describe("Settings > Instances", () => {
     });
   });
 
+  it("names each row's emulator, and a row config.toml gave none is BlueStacks", async () => {
+    const doc = makeSettings({
+      instances: [
+        { name: "Pie64", adb_port: 5555, player_tag: "", emulator: "bluestacks" },
+        { name: "Pie64_1", adb_port: 16384, player_tag: "", emulator: "mumu" },
+        { name: "Pie64_3", adb_port: 5585, player_tag: "" },
+      ],
+    });
+    server({ doc });
+    mount();
+    const [pie64, mumu, bare] = await rows();
+    expect(screen.getAllByRole("columnheader")[1]).toHaveTextContent("Emulator");
+    expect(within(pie64).getAllByRole("cell")[1]).toHaveTextContent("BlueStacks");
+    expect(within(mumu).getAllByRole("cell")[1]).toHaveTextContent("MuMu");
+    expect(within(bare).getAllByRole("cell")[1]).toHaveTextContent("BlueStacks");
+  });
+
+  it("moves a default port with the emulator switch and leaves a typed one alone", async () => {
+    server();
+    mount();
+    const [pie64, pie64_1] = await rows();
+
+    // Pie64 is on 5555, BlueStacks' default, so the port follows the switch both ways.
+    await userEvent.click(within(pie64).getByRole("button", { name: "Edit" }));
+    let form = screen.getAllByRole("row")[1];
+    const group = within(form).getByRole("radiogroup", { name: "Emulator" });
+    expect(within(group).getByRole("radio", { name: "BlueStacks" })).toBeChecked();
+    await userEvent.click(within(group).getByRole("radio", { name: "MuMu" }));
+    expect(within(form).getByLabelText("ADB port")).toHaveValue(16384);
+    await userEvent.click(within(group).getByRole("radio", { name: "BlueStacks" }));
+    expect(within(form).getByLabelText("ADB port")).toHaveValue(5555);
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+
+    // Pie64_1 is on 5565, a port someone chose, so the switch does not touch it.
+    await userEvent.click(within(pie64_1).getByRole("button", { name: "Edit" }));
+    form = screen.getAllByRole("row")[2];
+    await userEvent.click(within(form).getByRole("radio", { name: "MuMu" }));
+    expect(within(form).getByLabelText("ADB port")).toHaveValue(5565);
+  });
+
+  it("gives an added row the MuMu default port when MuMu is picked on an empty port", async () => {
+    const { calls } = server();
+    mount();
+    await rows();
+    await userEvent.click(screen.getByRole("button", { name: "Add instance" }));
+
+    const form = screen.getAllByRole("row")[4];
+    await userEvent.type(within(form).getByLabelText("Name"), "MuMu0");
+    await userEvent.click(within(form).getByRole("radio", { name: "MuMu" }));
+    expect(within(form).getByLabelText("ADB port")).toHaveValue(16384);
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(puts(calls)).toHaveLength(1);
+    });
+    expect(puts(calls)[0].instances[3]).toEqual({
+      name: "MuMu0",
+      emulator: "mumu",
+      adb_port: 16384,
+      player_tag: "",
+    });
+  });
+
+  it("saves the emulator picked in the form over the one on disk", async () => {
+    const doc = makeSettings({
+      instances: [
+        { name: "Pie64", adb_port: 5555, player_tag: "#2P0YLQ9" },
+        { name: "Pie64_1", adb_port: 16384, player_tag: "", emulator: "mumu" },
+      ],
+    });
+    const { calls } = server({ doc });
+    mount();
+    const [, mumu] = await rows();
+    await userEvent.click(within(mumu).getByRole("button", { name: "Edit" }));
+    const form = screen.getAllByRole("row")[2];
+    await userEvent.click(within(form).getByRole("radio", { name: "BlueStacks" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(puts(calls)).toHaveLength(1);
+    });
+    expect(puts(calls)[0].instances[1]).toEqual({
+      name: "Pie64_1",
+      emulator: "bluestacks",
+      adb_port: 5555,
+      player_tag: "",
+    });
+  });
+
+  it("adds a MuMu instance a scan found as MuMu", async () => {
+    const { calls } = server({
+      scan: {
+        ...NO_SCAN,
+        mumu_found: true,
+        instances: [
+          {
+            name: "MuMu0",
+            emulator: "mumu",
+            display_name: "MuMu 0",
+            adb_port: 16384,
+            width: 1600,
+            height: 900,
+            dpi: 240,
+            online: true,
+          },
+        ],
+      },
+    });
+    mount();
+    await rows();
+    await userEvent.click(screen.getByRole("button", { name: "Scan again" }));
+    await waitFor(() => {
+      expect(puts(calls)).toHaveLength(1);
+    });
+    expect(puts(calls)[0].instances[3]).toEqual({
+      name: "MuMu0",
+      emulator: "mumu",
+      adb_port: 16384,
+      player_tag: "",
+    });
+  });
+
   it("adds an instance through the same form, as a new last row", async () => {
     const { calls } = server();
     mount();
@@ -196,6 +321,7 @@ describe("Settings > Instances", () => {
     expect(puts(calls)[0].instances).toHaveLength(4);
     expect(puts(calls)[0].instances[3]).toEqual({
       name: "Pie64_5",
+      emulator: "bluestacks",
       adb_port: 5595,
       player_tag: "",
     });
@@ -205,15 +331,15 @@ describe("Settings > Instances", () => {
     server();
     mount();
     const [pie64] = await rows();
-    expect(screen.getAllByRole("columnheader")[1]).toHaveTextContent("Port");
+    expect(screen.getAllByRole("columnheader")[2]).toHaveTextContent("Port");
     // The short header keeps the long answer in its tooltip.
-    expect(screen.getAllByRole("columnheader")[1]).toHaveAttribute(
+    expect(screen.getAllByRole("columnheader")[2]).toHaveAttribute(
       "title",
-      "The adb port BlueStacks listens on",
+      "The adb port the emulator listens on",
     );
     expect(screen.queryByRole("columnheader", { name: "ADB port" })).toBeNull();
     expect(
-      screen.getByText("Scan again finds running BlueStacks instances."),
+      screen.getByText("Scan again finds running BlueStacks and MuMu instances."),
     ).toBeInTheDocument();
     // An example tag rather than the word TAG, and the ellipsis for what is cut off.
     expect(within(pie64).getByLabelText("Player tag for Pie64")).toHaveAttribute(
@@ -266,7 +392,7 @@ describe("Settings > Instances", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
 
     const message = await screen.findByText("adb_port: Input should be a valid integer");
-    expect(within(screen.getAllByRole("row")[1]).getAllByRole("cell")[1]).toContainElement(message);
+    expect(within(screen.getAllByRole("row")[1]).getAllByRole("cell")[2]).toContainElement(message);
     // The form stays open, because the value the API refused is the one being fixed.
     expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
     expect(toastMessages()).toEqual([]);
@@ -296,6 +422,7 @@ describe("Settings > Instances", () => {
           // Already configured, so it is not offered again.
           {
             name: "Pie64",
+            emulator: "bluestacks",
             display_name: "Pie64",
             adb_port: 5555,
             width: 1600,
@@ -305,6 +432,7 @@ describe("Settings > Instances", () => {
           },
           {
             name: "Pie64_5",
+            emulator: "bluestacks",
             display_name: "Pie 5",
             adb_port: 5595,
             width: 1600,

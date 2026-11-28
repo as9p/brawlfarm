@@ -15,6 +15,7 @@ const FOUND: ScanResponse = {
   adb_path: "C:\\Program Files\\BlueStacks_nxt\\HD-Adb.exe",
   adb_found: true,
   conf_found: true,
+  mumu_found: false,
   instances: [],
 };
 
@@ -22,6 +23,7 @@ const MISSING: ScanResponse = {
   adb_path: null,
   adb_found: false,
   conf_found: false,
+  mumu_found: false,
   instances: [],
 };
 

@@ -55,8 +55,8 @@ async def _adb_path(request: Request, override: str | None) -> str | None:
 
 @router.post("/api/setup/scan")
 async def scan(request: Request, body: ScanBody | None = None) -> dict:
-    """Find adb and list the BlueStacks instances with their ports, display size and
-    whether they answer."""
+    """Find adb and list the BlueStacks and MuMu instances with their emulator, ports,
+    display size and whether they answer."""
     adb_path = await _adb_path(request, body.adb_path if body else None)
     return await asyncio.to_thread(discover.scan, adb_path)
 

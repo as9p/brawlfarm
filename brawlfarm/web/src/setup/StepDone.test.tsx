@@ -22,6 +22,7 @@ const FOUND = {
   adb_path: "adb.exe",
   adb_found: true,
   conf_found: true,
+  mumu_found: false,
   instances: [],
 };
 

@@ -18,6 +18,7 @@ const FOUND: ScanResponse = {
   adb_path: ADB,
   adb_found: true,
   conf_found: true,
+  mumu_found: false,
   instances: [],
 };
 
@@ -25,6 +26,7 @@ const MISSING: ScanResponse = {
   adb_path: null,
   adb_found: false,
   conf_found: false,
+  mumu_found: false,
   instances: [],
 };
 
@@ -80,7 +82,7 @@ describe("Setup step 1: BlueStacks", () => {
     renderWithProviders(<Setup />, { route: "/setup" });
     // By heading, because the step rail beside it carries the same word as a button.
     expect(await screen.findByRole("heading", { name: "BlueStacks" })).toBeInTheDocument();
-    expect(screen.getByText("brawlfarm talks to BlueStacks through adb.")).toBeInTheDocument();
+    expect(screen.getByText("brawlfarm talks to BlueStacks or MuMu through adb.")).toBeInTheDocument();
     expect(await screen.findByText("Scanning…")).toBeInTheDocument();
     expect(screen.getByText("Asking adb for devices")).toBeInTheDocument();
 

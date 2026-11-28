@@ -1,15 +1,18 @@
-"""Finding adb and the BlueStacks instances the setup wizard offers.
+"""Finding adb and the BlueStacks and MuMu instances the setup wizard offers.
 
-Parsing plus one adb call: bluestacks.conf names the instances and their ADB ports,
+Parsing plus one adb call: bluestacks.conf names the BlueStacks instances and their ADB
+ports, MuMu's per-instance JSON under <install>\\vms names its instances and ports, and
 `adb devices` says which of them are answering. Nothing here writes anything.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -26,10 +29,18 @@ _CONF_RE = re.compile(
 )
 _DEVICE_RE = re.compile(r"^127\.0\.0\.1:(\d+)\s+device\s*$")
 
+# MuMu Player 12 (6.x): one folder per instance under <install>\vms, named
+# "<build>-<android>-<index>" (MuMuPlayerGlobal-15.0-0 on this PC). The index is the
+# number mumu-cli takes with -v. The adb port is MuMu's own port forward, read from the
+# file rather than computed (16384 + 32 * index is the usual layout, not a promise).
+_MUMU_DIR_RE = re.compile(r"-(\d+)$")
+_MUMU_UNINSTALL_KEYS = ("MuMuPlayerGlobal", "MuMuPlayer")
+_MUMU_DEFAULT_DIR = Path("Netease") / "MuMuPlayer"
+
 
 @dataclass(frozen=True)
 class Discovered:
-    """One row in the wizard's Instances step, straight from bluestacks.conf."""
+    """One row in the wizard's Instances step, from bluestacks.conf or MuMu's vms folder."""
 
     name: str
     display_name: str
@@ -37,6 +48,7 @@ class Discovered:
     width: int | None
     height: int | None
     dpi: int | None
+    emulator: str = "bluestacks"
 
 
 def bluestacks_conf_path() -> Path:
@@ -86,6 +98,60 @@ def parse_bluestacks_conf(text: str) -> list[Discovered]:
     return out
 
 
+def mumu_root() -> Path | None:
+    """Where MuMu Player is installed: its uninstall entry's InstallLocation, else the
+    default %ProgramFiles%\\Netease\\MuMuPlayer when that folder exists. None when neither."""
+    if sys.platform == "win32":
+        import winreg
+
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            for name in _MUMU_UNINSTALL_KEYS:
+                key = rf"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{name}"
+                try:
+                    with winreg.OpenKey(hive, key) as k:
+                        location, _ = winreg.QueryValueEx(k, "InstallLocation")
+                except OSError:
+                    continue
+                if location and Path(location).is_dir():
+                    return Path(location)
+    root = os.environ.get("PROGRAMFILES", "").strip() or r"C:\Program Files"
+    default = Path(root) / _MUMU_DEFAULT_DIR
+    return default if default.is_dir() else None
+
+
+def parse_mumu_vms(vms_dir: Path) -> list[Discovered]:
+    """One Discovered per MuMu instance folder under `vms_dir`, sorted by index.
+
+    The name is MuMu<index>: MuMu keeps no instance name of its own in these files, and
+    the wizard needs one that is a valid folder name (INSTANCE_NAME_RE). A folder whose
+    vm_config.json cannot be read is still listed, with no port, so the user sees it.
+    """
+    try:
+        folders = [p for p in Path(vms_dir).iterdir() if p.is_dir()]
+    except OSError:
+        return []
+    found: dict[int, Discovered] = {}
+    for folder in folders:
+        m = _MUMU_DIR_RE.search(folder.name)
+        if not m:
+            continue
+        index = int(m.group(1))
+        vm = _read_json(folder / "configs" / "vm_config.json")
+        customer = _read_json(folder / "configs" / "customer_config.json")
+        port = _int_or_none(_dig(vm, "vm", "nat", "port_forward", "adb", "host_port"))
+        width, height, dpi = _mumu_resolution(_dig(customer, "setting", "resolution", "current"))
+        found[index] = Discovered(
+            name=f"MuMu{index}",
+            display_name=f"MuMu {index}",
+            adb_port=port,
+            width=width,
+            height=height,
+            dpi=dpi,
+            emulator="mumu",
+        )
+    return [found[i] for i in sorted(found)]
+
+
 def parse_devices(text: str) -> set[int]:
     """The local ports `adb devices` reports as `device`. An `offline` or `unauthorized`
     row is not one of them."""
@@ -97,13 +163,23 @@ def parse_devices(text: str) -> set[int]:
     return ports
 
 
-def scan(
-    adb_path: str | None, conf_path: Path | None = None, *, runner: Runner | None = None
-) -> dict:
-    """What the wizard's Instances step shows: where adb is, whether bluestacks.conf was
-    found, and a row per instance with its port, display size and whether it answers.
+_UNSET = object()
 
-    Blocking (it shells out to adb), so route handlers call it through asyncio.to_thread.
+
+def scan(
+    adb_path: str | None,
+    conf_path: Path | None = None,
+    *,
+    mumu_dir: Path | None | object = _UNSET,
+    runner: Runner | None = None,
+) -> dict:
+    """What the wizard's Instances step shows: where adb is, whether bluestacks.conf and a
+    MuMu install were found, and a row per instance (BlueStacks first, then MuMu) with its
+    emulator, port, display size and whether it answers.
+
+    `mumu_dir` is MuMu's install folder; left out, it is looked up (mumu_root), and None
+    means "no MuMu". Blocking (it shells out to adb), so route handlers call it through
+    asyncio.to_thread.
     """
     path = Path(conf_path) if conf_path is not None else bluestacks_conf_path()
     try:
@@ -111,14 +187,17 @@ def scan(
         conf_found = True
     except OSError:
         text, conf_found = "", False
+    root = mumu_root() if mumu_dir is _UNSET else mumu_dir
+    mumu = parse_mumu_vms(Path(root) / "vms") if root is not None else []
     online = _online_ports(adb_path, runner) if adb_path else set()
     return {
         "adb_path": str(adb_path) if adb_path else None,
         "adb_found": bool(adb_path),
         "conf_found": conf_found,
+        "mumu_found": root is not None,
         "instances": [
             {**asdict(d), "online": d.adb_port is not None and d.adb_port in online}
-            for d in parse_bluestacks_conf(text)
+            for d in [*parse_bluestacks_conf(text), *mumu]
         ],
     }
 
@@ -167,3 +246,35 @@ def _int_or_none(value: str | None) -> int | None:
         return int(str(value).strip())
     except (TypeError, ValueError):
         return None
+
+
+def _read_json(path: Path) -> dict:
+    """A JSON object from disk, or {} when it is missing, unreadable or not an object."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _dig(data: dict, *keys: str):
+    """data[k1][k2]... or None as soon as a level is missing or not a dict."""
+    for key in keys:
+        if not isinstance(data, dict):
+            return None
+        data = data.get(key)
+    return data
+
+
+def _mumu_resolution(value) -> tuple[int | None, int | None, int | None]:
+    """MuMu's "1600.000000:900.000000:240.000000" (width:height:dpi) as three ints."""
+    parts = str(value or "").split(":")
+    if len(parts) != 3:
+        return None, None, None
+    out = []
+    for part in parts:
+        try:
+            out.append(int(float(part)))
+        except ValueError:
+            out.append(None)
+    return out[0], out[1], out[2]

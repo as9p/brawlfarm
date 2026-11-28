@@ -1,9 +1,10 @@
-"""Finding adb and the BlueStacks instances: the bluestacks.conf parser, the adb devices
+"""Finding adb and the BlueStacks and MuMu instances: the bluestacks.conf parser, the adb devices
 parser, and the two probes the wizard runs. The fixture conf text is invented -- no real
 instance names, display names or ports from anyone's machine."""
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -98,9 +99,10 @@ def test_scan_marks_the_instances_adb_can_see(tmp_path: Path) -> None:
     conf = tmp_path / "bluestacks.conf"
     conf.write_text(CONF_TEXT, encoding="utf-8")
     runner = RecordingRunner({"devices": _done(["adb", "devices"], out=DEVICES_TEXT.encode())})
-    out = discover.scan("C:/tools/adb.exe", conf, runner=runner)
+    out = discover.scan("C:/tools/adb.exe", conf, mumu_dir=None, runner=runner)
     assert out["adb_path"] == "C:/tools/adb.exe"
     assert out["adb_found"] is True and out["conf_found"] is True
+    assert out["mumu_found"] is False
     by_name = {i["name"]: i for i in out["instances"]}
     assert by_name["Pie64"] == {
         "name": "Pie64",
@@ -109,6 +111,7 @@ def test_scan_marks_the_instances_adb_can_see(tmp_path: Path) -> None:
         "width": 1600,
         "height": 900,
         "dpi": 240,
+        "emulator": "bluestacks",
         "online": True,
     }
     assert by_name["Pie64_1"]["online"] is False  # not in adb devices
@@ -118,11 +121,89 @@ def test_scan_marks_the_instances_adb_can_see(tmp_path: Path) -> None:
 def test_scan_without_adb_or_without_the_conf_still_answers(tmp_path: Path) -> None:
     conf = tmp_path / "bluestacks.conf"
     conf.write_text(CONF_TEXT, encoding="utf-8")
-    out = discover.scan(None, conf)
+    out = discover.scan(None, conf, mumu_dir=None)
     assert out["adb_found"] is False and out["adb_path"] is None
     assert all(i["online"] is False for i in out["instances"])
-    missing = discover.scan(None, tmp_path / "nope.conf")
+    missing = discover.scan(None, tmp_path / "nope.conf", mumu_dir=None)
     assert missing["conf_found"] is False and missing["instances"] == []
+
+
+def _mumu_instance(vms: Path, folder: str, port: str | None, resolution: str | None) -> None:
+    """A MuMu 6.x instance folder with the two files discovery reads (shape copied from a
+    real install, values invented)."""
+    configs = vms / folder / "configs"
+    configs.mkdir(parents=True)
+    vm = {"vm": {"cpu": "2", "nat": {"port_forward": {"api": {"host_port": "17435"}}}}}
+    if port is not None:
+        vm["vm"]["nat"]["port_forward"]["adb"] = {"host_port": port}
+    (configs / "vm_config.json").write_text(json.dumps(vm), encoding="utf-8")
+    customer = {"setting": {"resolution": {"current": resolution}}} if resolution else {}
+    (configs / "customer_config.json").write_text(json.dumps(customer), encoding="utf-8")
+
+
+def test_parse_mumu_vms_reads_port_and_display_per_instance(tmp_path: Path) -> None:
+    vms = tmp_path / "vms"
+    _mumu_instance(vms, "MuMuPlayerGlobal-15.0-0", "16384", "1600.000000:900.000000:240.000000")
+    _mumu_instance(vms, "MuMuPlayerGlobal-12.0-1", "16416", None)
+    _mumu_instance(vms, "MuMuPlayerGlobal-12.0-2", None, "1280:720:320")
+    (vms / "not-an-instance").mkdir()
+    (vms / "MuMuPlayerGlobal-12.0-3").mkdir()  # no configs at all: still listed, no port
+    found = discover.parse_mumu_vms(vms)
+    assert [d.name for d in found] == ["MuMu0", "MuMu1", "MuMu2", "MuMu3"]
+    assert all(d.emulator == "mumu" for d in found)
+    first = found[0]
+    assert first.display_name == "MuMu 0"
+    assert (first.adb_port, first.width, first.height, first.dpi) == (16384, 1600, 900, 240)
+    assert (found[1].adb_port, found[1].width) == (16416, None)
+    assert (found[2].adb_port, found[2].dpi) == (None, 320)
+    assert found[3].adb_port is None
+
+
+def test_parse_mumu_vms_without_the_folder_is_empty(tmp_path: Path) -> None:
+    assert discover.parse_mumu_vms(tmp_path / "missing") == []
+
+
+def test_corrupt_mumu_json_reads_as_unknown(tmp_path: Path) -> None:
+    configs = tmp_path / "vms" / "MuMuPlayerGlobal-15.0-0" / "configs"
+    configs.mkdir(parents=True)
+    (configs / "vm_config.json").write_text("{not json", encoding="utf-8")
+    (configs / "customer_config.json").write_text("[]", encoding="utf-8")
+    (only,) = discover.parse_mumu_vms(tmp_path / "vms")
+    assert (only.name, only.adb_port, only.width) == ("MuMu0", None, None)
+
+
+def test_scan_lists_bluestacks_then_mumu_and_marks_both_online(tmp_path: Path) -> None:
+    conf = tmp_path / "bluestacks.conf"
+    conf.write_text(CONF_TEXT, encoding="utf-8")
+    root = tmp_path / "MuMuPlayer"
+    _mumu_instance(root / "vms", "MuMuPlayerGlobal-15.0-0", "16384", "1600:900:240")
+    devices = DEVICES_TEXT + "127.0.0.1:16384\tdevice\n"
+    runner = RecordingRunner({"devices": _done(["adb", "devices"], out=devices.encode())})
+    out = discover.scan("C:/tools/adb.exe", conf, mumu_dir=root, runner=runner)
+    assert out["mumu_found"] is True and out["conf_found"] is True
+    assert [(i["name"], i["emulator"]) for i in out["instances"]] == [
+        ("Nougat32", "bluestacks"),
+        ("Pie64", "bluestacks"),
+        ("Pie64_1", "bluestacks"),
+        ("MuMu0", "mumu"),
+    ]
+    assert out["instances"][-1]["online"] is True
+
+
+def test_scan_with_only_mumu_installed(tmp_path: Path) -> None:
+    root = tmp_path / "MuMuPlayer"
+    _mumu_instance(root / "vms", "MuMuPlayerGlobal-15.0-0", "16384", "1600:900:240")
+    out = discover.scan(None, tmp_path / "nope.conf", mumu_dir=root)
+    assert out["conf_found"] is False and out["mumu_found"] is True
+    assert [i["name"] for i in out["instances"]] == ["MuMu0"]
+
+
+def test_mumu_root_falls_back_to_program_files(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(discover, "_MUMU_UNINSTALL_KEYS", ("brawlfarm-test-no-such-key",))
+    monkeypatch.setenv("PROGRAMFILES", str(tmp_path))
+    assert discover.mumu_root() is None
+    (tmp_path / "Netease" / "MuMuPlayer").mkdir(parents=True)
+    assert discover.mumu_root() == tmp_path / "Netease" / "MuMuPlayer"
 
 
 def test_test_port_reports_a_device_that_answers() -> None:

@@ -23,14 +23,16 @@ import { useEffect, useRef, useState } from "react";
 import { type SettingsPatch, fieldError } from "./useSettingsPatch";
 import { ApiError } from "../api/client";
 import { scanSetup } from "../api/setup";
-import type { ScanInstance } from "../api/types";
+import type { Emulator, ScanInstance } from "../api/types";
 import { useInstances } from "../api/useInstances";
 import { Button } from "../components/ui/Button";
 import { ErrorBlock } from "../components/ui/ErrorBlock";
 import { Field } from "../components/ui/Field";
+import { Segmented } from "../components/ui/Segmented";
 import { StateChip } from "../components/ui/StateChip";
 import { type Column, Table } from "../components/ui/Table";
 import { ELLIPSIS } from "../lib/copy";
+import { DEFAULT_ADB_PORT, EMULATOR_LABEL } from "../lib/emulator";
 import { plural } from "../lib/format";
 import { knownState } from "../lib/states";
 import { toast } from "../lib/toast";
@@ -45,11 +47,30 @@ interface Row {
 
 interface Draft {
   name: string;
+  emulator: Emulator;
   adb_port: string;
   player_tag: string;
 }
 
-const BLANK: Draft = { name: "", adb_port: "", player_tag: "" };
+const BLANK: Draft = { name: "", emulator: "bluestacks", adb_port: "", player_tag: "" };
+
+const EMULATOR_OPTIONS = (["bluestacks", "mumu"] as const).map((value) => ({
+  value,
+  label: EMULATOR_LABEL[value],
+}));
+
+/** The draft after its emulator is switched. A port that is still the old emulator's
+ * default, or no port at all, follows the switch to the new default; a port the reader
+ * typed is theirs and stays. */
+function switchEmulator(draft: Draft, next: Emulator): Draft {
+  const port = draft.adb_port.trim();
+  const followsDefault = port === "" || port === String(DEFAULT_ADB_PORT[draft.emulator]);
+  return {
+    ...draft,
+    emulator: next,
+    adb_port: followsDefault ? String(DEFAULT_ADB_PORT[next]) : draft.adb_port,
+  };
+}
 
 export function Instances({ settingsPatch }: { settingsPatch: SettingsPatch }) {
   const { settings, patch, fieldErrors } = settingsPatch;
@@ -129,7 +150,12 @@ export function Instances({ settingsPatch }: { settingsPatch: SettingsPatch }) {
     setDraft(
       inst === undefined
         ? BLANK
-        : { name: inst.name, adb_port: String(inst.adb_port), player_tag: inst.player_tag },
+        : {
+            name: inst.name,
+            emulator: inst.emulator ?? "bluestacks",
+            adb_port: String(inst.adb_port),
+            player_tag: inst.player_tag,
+          },
     );
   };
 
@@ -145,9 +171,10 @@ export function Instances({ settingsPatch }: { settingsPatch: SettingsPatch }) {
     void patch((document) => {
       const at = document.instances.findIndex((inst) => inst.name === original);
       const row = {
-        // Fields this form does not show (the emulator kind) stay as they were on disk.
+        // Fields this form does not show stay as they were on disk.
         ...(at < 0 ? {} : document.instances[at]),
         name: draft.name.trim(),
+        emulator: draft.emulator,
         // A blank or unparseable port goes as 0, which the API answers with a 422 naming
         // adb_port: the model is the validator here, not this form.
         adb_port: Number.isFinite(port) ? port : 0,
@@ -178,7 +205,12 @@ export function Instances({ settingsPatch }: { settingsPatch: SettingsPatch }) {
         }
         return patch((document) => {
           for (const row of found) {
-            document.instances.push({ name: row.name, adb_port: row.adb_port, player_tag: "" });
+            document.instances.push({
+              name: row.name,
+              emulator: row.emulator,
+              adb_port: row.adb_port,
+              player_tag: "",
+            });
           }
         }).then(() => {
           setRowErrors({});
@@ -246,9 +278,32 @@ export function Instances({ settingsPatch }: { settingsPatch: SettingsPatch }) {
       ),
     },
     {
+      key: "emulator",
+      label: "Emulator",
+      width: "160px",
+      render: (row) => (
+        <div>
+          {isEditing(row) ? (
+            <Segmented
+              label="Emulator"
+              value={draft.emulator}
+              options={EMULATOR_OPTIONS}
+              onChange={(next) => setDraft((current) => switchEmulator(current, next))}
+            />
+          ) : (
+            // A row config.toml wrote before MuMu existed has no emulator, and is BlueStacks.
+            EMULATOR_LABEL[
+              instances.find((inst) => inst.name === row.name)?.emulator ?? "bluestacks"
+            ]
+          )}
+          {fieldNote(row, "emulator")}
+        </div>
+      ),
+    },
+    {
       key: "adb_port",
       label: "Port",
-      title: "The adb port BlueStacks listens on",
+      title: "The adb port the emulator listens on",
       mono: true,
       width: "140px",
       render: (row) => (
@@ -369,7 +424,9 @@ export function Instances({ settingsPatch }: { settingsPatch: SettingsPatch }) {
         </Button>
       </div>
 
-      <p className="text-[12px] text-muted">Scan again finds running BlueStacks instances.</p>
+      <p className="text-[12px] text-muted">
+        Scan again finds running BlueStacks and MuMu instances.
+      </p>
 
       {failure !== null && <ErrorBlock error={failure} />}
 
@@ -377,7 +434,7 @@ export function Instances({ settingsPatch }: { settingsPatch: SettingsPatch }) {
         columns={columns}
         rows={rows}
         rowKey={(row) => row.name}
-        empty="No instances yet. Add one or scan for BlueStacks."
+        empty="No instances yet. Add one or scan for BlueStacks and MuMu."
       />
     </div>
   );

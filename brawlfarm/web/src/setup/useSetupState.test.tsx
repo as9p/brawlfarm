@@ -15,7 +15,7 @@ import { testQueryClient } from "../test/renderWithProviders";
 const ADB = "C:\\Program Files\\BlueStacks_nxt\\HD-Adb.exe";
 
 function found(adbPath: string): ScanResponse {
-  return { adb_path: adbPath, adb_found: true, conf_found: true, instances: [] };
+  return { adb_path: adbPath, adb_found: true, conf_found: true, mumu_found: false, instances: [] };
 }
 
 function mount(settings: AppSettings) {
