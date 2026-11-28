@@ -12,6 +12,7 @@ Validated separations (own screen vs others) at the thresholds below:
 
 from __future__ import annotations
 
+import re
 from enum import Enum
 
 import cv2
@@ -168,6 +169,24 @@ def is_team_invite(screen: np.ndarray) -> bool:
     return (
         vision.find_text(screen, "TEAM INVITE", region=config.TEAM_INVITE_TITLE_REGION) is not None
     )
+
+
+def is_rate_dialog(screen: np.ndarray) -> bool:
+    """True if the Android "Rate Brawl Stars" dialog (LATER / NEVER / REVIEW) is showing.
+    Structure first, OCR second: the blank band above its buttons must be one flat,
+    low-saturation fill (cheap; see config.RATE_DIALOG_*), and only then is the card OCR'd
+    for "rate" plus a "never" or "later" button. Called only on UNKNOWN frames."""
+    x1, y1, x2, y2 = config.RATE_DIALOG_GAP_REGION
+    band = screen[y1:y2, x1:x2]
+    if band.size == 0:
+        return False
+    if float(band.reshape(-1, 3).std(axis=0).max()) > config.RATE_DIALOG_GAP_MAX_STD:
+        return False
+    sat = cv2.cvtColor(band, cv2.COLOR_BGR2HSV)[:, :, 1]
+    if float(sat.mean()) > config.RATE_DIALOG_GAP_MAX_SAT:
+        return False
+    text = vision.read_text(screen, config.RATE_DIALOG_CARD_REGION).lower()
+    return re.search(r"\brate\b", text) is not None and ("never" in text or "later" in text)
 
 
 def is_skin_popup(screen: np.ndarray) -> bool:
