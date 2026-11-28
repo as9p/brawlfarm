@@ -77,6 +77,16 @@ RESULTS_STUCK_TAPS = 10  # consecutive results-advance taps without leaving RESU
 # (real results clear in 2-3 taps; 10 means the UI is dead)
 
 
+def _process_start_time() -> float:
+    """This process's wall-clock start (epoch seconds), or now if psutil cannot say."""
+    try:
+        import psutil
+
+        return psutil.Process(os.getpid()).create_time()
+    except Exception:
+        return time.time()
+
+
 class Controller:
     def __init__(
         self,
@@ -138,6 +148,10 @@ class Controller:
         # stop is >10 min overdue (e.g. wedged mid-recovery).
         self._stop_flag_seen = False
         self._soft_stop_since = None  # monotonic ts when a soft-stop reason appeared
+        # Wall-clock start of this process, the line between a leftover stop.flag
+        # and one sent while we start. psutil when it can say, else now (a little later
+        # than the real start, which only ever errs toward keeping a fresh flag).
+        self._process_started_at = _process_start_time()
         # Labeled frame recorder (calibration corpora): off unless a `record.flag`
         # file sits next to stop.flag in DATA_DIR. Observation only — it never taps,
         # never changes a State, and swallows its own errors.
@@ -579,6 +593,9 @@ class Controller:
             return
         # Graceful stop point: caps and the stop.flag are honored HERE, at the menu
         # between games — the session ends cleanly (recap logged), never mid-match.
+        # The flag is read fresh first: the 25-loop poll can lag ~11 s, enough for a
+        # stop sent while the game loads to let one more match queue (BF19).
+        self._poll_stop_flag()
         reason = self._soft_stop_reason()
         if reason is not None:
             self.stop(reason)
@@ -1926,6 +1943,30 @@ class Controller:
         ).splitlines():
             self.log(line)
 
+    def _poll_stop_flag(self) -> None:
+        """Read stop.flag into _stop_flag_seen. A read error keeps the last answer."""
+        try:
+            self._stop_flag_seen = (config.DATA_DIR / "stop.flag").exists()
+        except OSError:
+            pass
+
+    def _clear_stale_stop_flag(self) -> None:
+        """Remove a stop.flag left by the stop that ended the PREVIOUS worker, so it
+        does not instantly stop this one. A flag written after this process started
+        is a stop the owner sent while we were still starting (BF19): keep it and
+        honor it at the first menu instead of deleting it unseen."""
+        flag = config.DATA_DIR / "stop.flag"
+        try:
+            if flag.stat().st_mtime < self._process_started_at:
+                flag.unlink(missing_ok=True)
+            else:
+                self._stop_flag_seen = True
+                self.log("stop.flag sent during startup -> stopping at the first menu")
+        except FileNotFoundError:
+            pass
+        except OSError:
+            pass
+
     def _soft_stop_reason(self) -> str | None:
         """Why this worker should stop at the NEXT MENU (between games): the
         graceful-stop flag (scheduler/watchdog/control panel) or a launch-time cap.
@@ -2068,12 +2109,7 @@ class Controller:
             )
         self.dl.event("start", max_games=self.max_games, max_minutes=self.max_minutes)
         self.log(f"started. session log -> {self.dl.session_path.name}")
-        # A leftover stop.flag (from the stop that ended the PREVIOUS worker) must
-        # not instantly stop THIS one — whoever launched us wants us running.
-        try:
-            (config.DATA_DIR / "stop.flag").unlink(missing_ok=True)
-        except OSError:
-            pass
+        self._clear_stale_stop_flag()
         self.ensure_game_open()
 
         try:
@@ -2141,11 +2177,8 @@ class Controller:
                     if self._loop_i % 25 == 0:
                         self._write_status()
                         # Poll the graceful-stop flag on the same cheap cadence
-                        # (~11 s); honored at the next menu by _soft_stop_reason.
-                        try:
-                            self._stop_flag_seen = (config.DATA_DIR / "stop.flag").exists()
-                        except OSError:
-                            pass
+                        # (~11 s) for the hard backstop; phase_at_menu reads it fresh.
+                        self._poll_stop_flag()
                         # record.flag rides the same cadence: opening or closing a
                         # recording session is never urgent.
                         self.recorder.poll()
