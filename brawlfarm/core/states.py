@@ -12,6 +12,7 @@ Validated separations (own screen vs others) at the thresholds below:
 
 from __future__ import annotations
 
+import re
 from enum import Enum
 
 import cv2
@@ -185,7 +186,7 @@ def is_rate_dialog(screen: np.ndarray) -> bool:
     if float(sat.mean()) > config.RATE_DIALOG_GAP_MAX_SAT:
         return False
     text = vision.read_text(screen, config.RATE_DIALOG_CARD_REGION).lower()
-    return "rate" in text and ("never" in text or "later" in text)
+    return re.search(r"\brate\b", text) is not None and ("never" in text or "later" in text)
 
 
 def is_skin_popup(screen: np.ndarray) -> bool:
