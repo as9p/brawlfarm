@@ -1,6 +1,6 @@
 /** The centred modal: named by its own heading, focus trapped inside it, Escape and the
  * backdrop close it, and a click on the panel does not. */
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -85,5 +85,31 @@ describe("Dialog", () => {
     expect(remove).toHaveFocus();
     await userEvent.tab();
     expect(cancel).toHaveFocus();
+  });
+
+  it("keeps showing what it showed while it leaves, then unmounts", () => {
+    vi.useFakeTimers();
+    try {
+      // The caller clears its state on close, as Settings Data does with setDeleting(null).
+      const { rerender } = render(
+        <Dialog open onClose={vi.fn()} title="Delete Pie64_3's data?">
+          <p>Its folder instances/Pie64_3 goes.</p>
+        </Dialog>,
+      );
+      rerender(
+        <Dialog open={false} onClose={vi.fn()} title="Delete 's data?">
+          <p>Its folder instances/ goes.</p>
+        </Dialog>,
+      );
+      expect(screen.getByText("Delete Pie64_3's data?")).toBeInTheDocument();
+      expect(screen.getByText("Its folder instances/Pie64_3 goes.")).toBeInTheDocument();
+      expect(screen.queryByText("Delete 's data?")).not.toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(screen.queryByText("Delete Pie64_3's data?")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

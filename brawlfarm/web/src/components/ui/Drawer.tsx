@@ -17,7 +17,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 
 import { Button } from "./Button";
 import { useFocusTrap } from "./useFocusTrap";
-import { usePresence } from "./usePresence";
+import { useHeldWhileLeaving, usePresence } from "./usePresence";
 
 export interface DrawerProps {
   open: boolean;
@@ -29,9 +29,10 @@ export interface DrawerProps {
 
 const EXIT_MS = 200;
 
-export function Drawer({ open, onClose, title, children, actions }: DrawerProps) {
+export function Drawer({ open, onClose, ...content }: DrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const { mounted, shown } = usePresence(open, panelRef, EXIT_MS);
+  const { title, children, actions } = useHeldWhileLeaving(open, content);
   useFocusTrap(open, panelRef, onClose);
 
   useEffect(() => {

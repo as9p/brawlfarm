@@ -72,3 +72,15 @@ export function usePresence(
   // the focus trap's effect looks for it rather than one render later.
   return { mounted: open || mounted, shown: open && shown };
 }
+
+/**
+ * The value from the last render the modal was open, so a leaving panel keeps showing what
+ * it showed. A caller that clears its state on close (`setDeleting(null)`) would otherwise
+ * blank the title and body for the length of the exit. The held copy is inert, so stale
+ * callbacks inside it can never run.
+ */
+export function useHeldWhileLeaving<T>(open: boolean, value: T): T {
+  const held = useRef(value);
+  if (open) held.current = value;
+  return open ? value : held.current;
+}

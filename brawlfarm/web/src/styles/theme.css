@@ -81,7 +81,9 @@
 }
 
 /* A page's content arriving: a short fade and a 4 px rise, so a route change reads as the
-   page landing rather than a cut. Plays once per mount. */
+   page landing rather than a cut. Plays once per mount. Fill is `backwards`, not `both`: the
+   end state is the natural one, and a fill that outlives the animation would keep a stacking
+   context around the whole page. */
 @keyframes page-in {
   from {
     opacity: 0;
@@ -89,7 +91,7 @@
   }
 }
 @utility page-in {
-  animation: page-in 220ms var(--ease-fluid) both;
+  animation: page-in 220ms var(--ease-fluid) backwards;
 }
 
 /* A toast arriving from the bottom edge it sits against. */

@@ -11,7 +11,7 @@
 import { type ReactNode, useId, useRef } from "react";
 
 import { useFocusTrap } from "./useFocusTrap";
-import { usePresence } from "./usePresence";
+import { useHeldWhileLeaving, usePresence } from "./usePresence";
 
 export interface DialogProps {
   open: boolean;
@@ -23,10 +23,11 @@ export interface DialogProps {
 
 const EXIT_MS = 150;
 
-export function Dialog({ open, onClose, title, children, actions }: DialogProps) {
+export function Dialog({ open, onClose, ...content }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const { mounted, shown } = usePresence(open, panelRef, EXIT_MS);
+  const { title, children, actions } = useHeldWhileLeaving(open, content);
   useFocusTrap(open, panelRef, onClose);
 
   if (!mounted) return null;
