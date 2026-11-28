@@ -31,7 +31,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   {
     id: "instances",
     label: "Instances",
-    description: "Which BlueStacks instances brawlfarm farms.",
+    description: "Which BlueStacks and MuMu instances brawlfarm farms.",
   },
   {
     id: "connection",

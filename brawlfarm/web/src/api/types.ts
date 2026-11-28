@@ -289,16 +289,22 @@ export interface AppSettings {
     name: string;
     adb_port: number;
     player_tag: string;
-    /** Set in config.toml; the panel shows no control for it but must keep it. */
-    emulator?: "bluestacks" | "mumu";
+    /** Which emulator runs it. Optional because an older config.toml has no such line,
+     * and a row without one is BlueStacks. */
+    emulator?: Emulator;
   }[];
 }
 
+/** The emulator an instance runs in, as InstanceSettings.emulator spells it. */
+export type Emulator = "bluestacks" | "mumu";
+
 /** One row of POST /api/setup/scan: a BlueStacks instance as bluestacks.conf describes it,
- * with `online` from `adb devices`. `adb_port` is null when the conf line was unreadable,
- * which is what the wizard's "Add a port" field is for. */
+ * or a MuMu one from its vms folder (named MuMu<index>), with `online` from `adb devices`.
+ * `adb_port` is null when the conf line was unreadable, which is what the wizard's "Add a
+ * port" field is for. */
 export interface ScanInstance {
   name: string;
+  emulator: Emulator;
   display_name: string;
   adb_port: number | null;
   width: number | null;
@@ -311,6 +317,8 @@ export interface ScanResponse {
   adb_path: string | null;
   adb_found: boolean;
   conf_found: boolean;
+  /** Whether a MuMu Player install was found, as conf_found is for bluestacks.conf. */
+  mumu_found: boolean;
   instances: ScanInstance[];
 }
 

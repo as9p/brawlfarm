@@ -17,12 +17,13 @@ import { useCallback, useEffect, useState } from "react";
 
 import { type StepProps, saveStep } from "./useSetupState";
 import { scanSetup, testPort } from "../api/setup";
-import type { ScanInstance } from "../api/types";
+import type { ScanInstance, ScanResponse } from "../api/types";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { ErrorBlock } from "../components/ui/ErrorBlock";
 import { Field } from "../components/ui/Field";
 import { type Column, Table } from "../components/ui/Table";
+import { EMULATOR_LABEL, emulatorForPort } from "../lib/emulator";
 import type { Tone } from "../lib/states";
 
 type Status = "untested" | "testing" | "answers" | "no-answer";
@@ -47,6 +48,20 @@ function seed(found: readonly ScanInstance[]): Record<string, Status> {
   return Object.fromEntries(
     found.map((row): [string, Status] => [row.name, row.online ? "answers" : "untested"]),
   );
+}
+
+/** What an empty table says, from what the scan found installed. Neither emulator is a
+ * different problem from an emulator with nothing running, so it gets its own sentence;
+ * one found names only that one. Before any scan has answered, both are named. */
+function emptyMessage(scan: ScanResponse | null): string {
+  const bluestacks = scan?.conf_found ?? true;
+  const mumu = scan?.mumu_found ?? true;
+  if (!bluestacks && !mumu) {
+    return "No BlueStacks or MuMu found. Install one, start an instance, then Scan again.";
+  }
+  if (!mumu) return "No instances found. Start a BlueStacks instance, enable ADB, then Scan again.";
+  if (!bluestacks) return "No instances found. Start a MuMu instance, then Scan again.";
+  return "No instances found. Start a BlueStacks or MuMu instance, then Scan again.";
 }
 
 export function StepInstances({ setup }: StepProps) {
@@ -112,6 +127,7 @@ export function StepInstances({ setup }: StepProps) {
       ...all,
       {
         name,
+        emulator: emulatorForPort(value),
         display_name: "",
         adb_port: value,
         width: null,
@@ -139,6 +155,7 @@ export function StepInstances({ setup }: StepProps) {
       (draft) => {
         draft.instances = chosen.map((row) => ({
           name: row.name,
+          emulator: row.emulator,
           adb_port: row.adb_port,
           player_tag: "",
         }));
@@ -165,6 +182,7 @@ export function StepInstances({ setup }: StepProps) {
       ),
     },
     { key: "name", label: "Name", mono: true, render: (row) => row.name },
+    { key: "emulator", label: "Emulator", render: (row) => EMULATOR_LABEL[row.emulator] },
     {
       key: "display",
       label: "Display name",
@@ -218,7 +236,7 @@ export function StepInstances({ setup }: StepProps) {
     <div>
       <h1 className="text-[18px] font-semibold">Instances</h1>
       <p className="mt-1 text-[13px] text-muted">
-        Pick the BlueStacks instances brawlfarm should farm.
+        Pick the BlueStacks or MuMu instances brawlfarm should farm.
       </p>
 
       <div className="mt-4 space-y-3">
@@ -227,7 +245,7 @@ export function StepInstances({ setup }: StepProps) {
           columns={columns}
           rows={rows}
           rowKey={(row) => row.name}
-          empty="No instances found. Start a BlueStacks instance, enable ADB, then Scan again."
+          empty={emptyMessage(scan)}
         />
 
         <div className="flex flex-wrap items-center gap-2">

@@ -57,7 +57,7 @@ function stubApi(theme: "system" | "dark" | "light" = "system"): { calls: { url:
     if (url === "/api/alerts") return jsonResponse({ alerts: [makeAlert()], unread: 1 });
     if (url.endsWith("preview.jpg")) return jpegResponse();
     if (url === "/api/setup/scan") {
-      return jsonResponse({ adb_path: "adb.exe", adb_found: true, conf_found: true, instances: [] });
+      return jsonResponse({ adb_path: "adb.exe", adb_found: true, conf_found: true, mumu_found: false, instances: [] });
     }
     if (url === "/api/connection/check") return jsonResponse(makeConnection());
     if (url.startsWith("/api/stats")) return jsonResponse(makeStats());

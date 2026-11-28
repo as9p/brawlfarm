@@ -89,7 +89,7 @@ export function StepBlueStacks({ setup }: StepProps) {
   return (
     <div>
       <h1 className="text-[18px] font-semibold">BlueStacks</h1>
-      <p className="mt-1 text-[13px] text-muted">brawlfarm talks to BlueStacks through adb.</p>
+      <p className="mt-1 text-[13px] text-muted">brawlfarm talks to BlueStacks or MuMu through adb.</p>
 
       <div className="mt-4 space-y-3">
         {failure !== null && <ErrorBlock error={failure} />}
