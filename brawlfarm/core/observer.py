@@ -46,6 +46,7 @@ class Observer:
         self.max_minutes = max_minutes
         self.frames = 0
         self.start = time.monotonic()
+        self._started_at = status.process_start_time()
         self.recorder = Recorder(
             config.HOME_DIR / "calibration",
             config.DATA_DIR.name,
@@ -114,11 +115,9 @@ class Observer:
                 f"Lock the emulator's resolution before recording."
             )
         # A leftover stop.flag belongs to the worker that stopped before this one, and
-        # whoever launched us wants us running.
-        try:
-            (config.DATA_DIR / STOP_FLAG).unlink(missing_ok=True)
-        except OSError:
-            pass
+        # whoever launched us wants us running. One written after we started is the
+        # switch turned off while we started (BF19): it stays, and _done ends the loop.
+        status.clear_stale_stop_flag(config.DATA_DIR, self._started_at)
         self._set_record_flag()
         self.recorder.poll()
         self._write_status()

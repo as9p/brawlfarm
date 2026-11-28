@@ -162,6 +162,7 @@ def _one_iteration_controller(monkeypatch, frame) -> Controller:
     c._adb_errors = 0
     c._unknown_streak = 0
     c._loop_i = 0
+    c._process_started_at = 0.0  # any stop.flag would count as a leftover
     c.recorder = _Rec()
     return c
 
