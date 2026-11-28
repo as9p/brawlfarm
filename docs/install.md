@@ -87,3 +87,7 @@ The checks run only while a worker is running and the instance is wanted running
 Closing brawlfarm mid-restart is safe: progress is kept in `recycle.json` in the instance's folder, and the next start resumes it, reopening the emulator if it is still closed. If the instance is set to stop at that start, or the job is more than 8 minutes old (after a power cut, say), the restart and its `recycle.json` are dropped instead and the emulator stays as it is. A failed restart stays failed across that, and the 30-minute limit holds too (`recycle_last.json`). Removing an instance from the settings drops its restart and both files, so an emulator that was closed at that moment stays closed until you open it.
 
 The panel has no field for these yet. Set them in `config.toml` or through `PUT /api/settings`.
+
+### Opening a closed emulator
+
+Set `open_emulator = true` under `[behavior]` and the supervisor opens an instance's emulator itself when the instance should run or observe, adb does not answer and the emulator is not running. BlueStacks opens from `emulator_path`; MuMu opens through `mumu-cli.exe` in its install folder, matched to the instance by adb port. The card reads "Opening BlueStacks" or "Opening MuMu" while it boots, and each instance gets at most one open per 10 minutes. It is off by default because a MuMu boot can raise a Windows Firewall prompt on the desktop. Like the restart settings, it has no panel field yet.

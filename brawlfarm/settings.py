@@ -55,6 +55,7 @@ class BehaviorSection(_Section):
     emulator_recycle_gb: float = Field(default=0.0, ge=0)  # its private memory, above this
     commit_floor_gb: float = Field(default=0.0, ge=0)  # free commit charge, below this
     emulator_path: str = DEFAULT_EMULATOR_PATH
+    open_emulator: bool = False  # open a closed emulator; off: a MuMu boot asks about the firewall
 
 
 class AdvancedSection(_Section):

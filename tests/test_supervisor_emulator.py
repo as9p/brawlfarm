@@ -5,6 +5,7 @@ a real process, because a live farm can be running on the same machine."""
 from __future__ import annotations
 
 import ctypes
+import json
 import math
 import subprocess
 import sys
@@ -441,3 +442,82 @@ def test_boot_done_passes_a_short_timeout(adb) -> None:
 
     E.boot_done(adb, 5555, runner=runner)
     assert timeouts and max(timeouts) <= 10
+
+
+# MuMu: mumu_cli, mumu_index, mumu_running, open_mumu
+
+
+def _mumu_vm(vms: Path, index: int, port: int) -> None:
+    """A MuMu 6.x instance folder with only the file mumu_index needs (values invented)."""
+    configs = vms / f"MuMuPlayerGlobal-15.0-{index}" / "configs"
+    configs.mkdir(parents=True)
+    vm = {"vm": {"nat": {"port_forward": {"adb": {"host_port": str(port)}}}}}
+    (configs / "vm_config.json").write_text(json.dumps(vm), encoding="utf-8")
+
+
+def test_mumu_cli_is_under_nx_main_and_must_exist(tmp_path: Path) -> None:
+    assert E.mumu_cli(None) is None
+    assert E.mumu_cli(tmp_path) is None
+    cli = tmp_path / "nx_main" / "mumu-cli.exe"
+    cli.parent.mkdir()
+    cli.write_bytes(b"")
+    assert E.mumu_cli(tmp_path) == cli
+
+
+def test_mumu_index_matches_the_adb_port_not_the_name(tmp_path: Path) -> None:
+    _mumu_vm(tmp_path / "vms", 0, 16384)
+    _mumu_vm(tmp_path / "vms", 2, 16448)
+    assert E.mumu_index(tmp_path, 16448) == 2
+    assert E.mumu_index(tmp_path, 16384) == 0
+    assert E.mumu_index(tmp_path, 5555) is None
+    assert E.mumu_index(tmp_path / "missing", 16384) is None
+
+
+def test_mumu_running_reads_is_process_started() -> None:
+    seen: list[list[str]] = []
+
+    def runner(answer: str):
+        def run(cmd: list[str], timeout_s: float) -> str:
+            seen.append(cmd)
+            return answer
+
+        return run
+
+    assert E.mumu_running("cli.exe", 2, runner=runner('{"is_process_started": true}')) is True
+    assert seen[0] == ["cli.exe", "info", "-v", "2"]
+    assert E.mumu_running("cli.exe", 2, runner=runner('{"is_process_started": false}')) is False
+
+
+@pytest.mark.parametrize(
+    "answer", ["", "not json", "[]", '{"errcode": 1}', '{"is_process_started": 1}']
+)
+def test_mumu_running_cannot_tell_from_a_bad_answer(answer: str) -> None:
+    assert E.mumu_running("cli.exe", 0, runner=lambda cmd, t: answer) is None
+
+
+def test_mumu_running_cannot_tell_when_the_call_fails() -> None:
+    def runner(cmd: list[str], timeout_s: float) -> str:
+        raise subprocess.TimeoutExpired(cmd, timeout_s)
+
+    assert E.mumu_running("cli.exe", 0, runner=runner) is None
+
+
+def test_open_mumu_launches_by_index_detached() -> None:
+    popen = FakePopen()
+    cli = r"C:\Program Files\Netease\MuMuPlayer\nx_main\mumu-cli.exe"
+    assert E.open_mumu(cli, 3, popen=popen) == 555
+    assert popen.argv == [cli, "control", "-v", "3", "launch"]
+    kw = popen.kwargs
+    assert kw.get("shell", False) is False
+    assert kw["cwd"] == str(Path(cli).parent)
+    assert kw["stdin"] == kw["stdout"] == kw["stderr"] == subprocess.DEVNULL
+    if sys.platform == "win32":
+        assert kw["creationflags"] & subprocess.DETACHED_PROCESS
+        assert kw["creationflags"] & subprocess.CREATE_NEW_PROCESS_GROUP
+
+
+def test_open_mumu_reports_a_start_that_failed() -> None:
+    lines: list[str] = []
+    popen = FakePopen(FileNotFoundError("no such file"))
+    assert E.open_mumu("missing.exe", 0, popen=popen, log=lines.append) is None
+    assert "failed" in lines[0]
