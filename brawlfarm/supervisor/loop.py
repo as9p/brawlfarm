@@ -31,6 +31,7 @@ from typing import Any
 from brawlfarm import settings as S
 from brawlfarm.core import config, events, notify, scheduler, status
 from brawlfarm.core.jsonio import atomic_write_json
+from brawlfarm.setup import discover
 from brawlfarm.supervisor import emulator, process
 from brawlfarm.supervisor.backoff import OfflineBackoff
 from brawlfarm.supervisor.state import (
@@ -61,6 +62,8 @@ SETTLE_S = 120.0  # after boot, before the worker: the stagger rule
 RECYCLE_REASON = "emulator_recycle"
 RECYCLE_FILE = "recycle.json"  # the restart in flight; gone when it ends
 RECYCLE_LAST_FILE = "recycle_last.json"  # the MIN_INTERVAL_S clock; outlives the job
+OPEN_RETRY_S = 600.0  # behavior.open_emulator: one open of a closed emulator per instance
+_EMULATOR_LABELS = {"bluestacks": "BlueStacks", "mumu": "MuMu"}
 
 
 class _Phase(StrEnum):
@@ -114,6 +117,9 @@ class Supervisor:
         close_player: Callable[..., bool] = emulator.close_player,
         open_player: Callable[..., int | None] = emulator.open_player,
         boot_done: Callable[..., bool] = emulator.boot_done,
+        mumu_root: Callable[[], Path | None] = discover.mumu_root,
+        mumu_running: Callable[..., bool | None] = emulator.mumu_running,
+        open_mumu: Callable[..., int | None] = emulator.open_mumu,
     ) -> None:
         self.settings = settings
         self.home = Path(home).resolve()
@@ -128,6 +134,9 @@ class Supervisor:
             open_player,
             boot_done,
         )
+        self._mumu_root, self._mumu_running, self._open_mumu = mumu_root, mumu_running, open_mumu
+        self._opened: dict[str, tuple[datetime, bool]] = {}  # last open: when, and whether it took
+        self._open_warned: set[str] = set()
         self._recycling: dict[str, _Recycle] = {}
         self._recycled_at: dict[str, datetime] = {}
         self._commit_warned = False
@@ -163,6 +172,7 @@ class Supervisor:
         self._recycle_gb = settings.behavior.emulator_recycle_gb
         self._commit_floor_gb = settings.behavior.commit_floor_gb
         self._emulator_path = settings.behavior.emulator_path
+        self._open_emulator = settings.behavior.open_emulator
         n = settings.notifications
         notify.configure(
             webhook_url=n.webhook_url or None,  # blank defers to the environment
@@ -296,7 +306,7 @@ class Supervisor:
             elif self._booting(name, now):
                 note = "Starting; waiting for the first heartbeat"
             elif (retry := self._backoff.until(name, now)) is not None:
-                note = _offline_note(retry, now)
+                note = self._opening_note(inst, now) or _offline_note(retry, now, inst.emulator)
             elif launched_this_tick:
                 note = "Waiting for its turn to start"
             elif not self._probe(self.settings.connection.adb_path, inst.adb_port):
@@ -306,9 +316,11 @@ class Supervisor:
                 if misses == ALERT_AFTER_MISSES:
                     notify.maybe_alert("offline", {"instance": name, "misses": misses})
                     self._fire_alert(name, "offline", {"misses": misses})
-                note = _offline_note(retry, now)
+                note = self._maybe_open(inst, now) or _offline_note(retry, now, inst.emulator)
             else:
                 self._backoff.clear(name)
+                self._opened.pop(name, None)  # it answers adb, so a later close opens at once
+                self._open_warned.discard(name)
                 stopped = True
                 if alive and pid is not None:
                     log.warning("%s: stale heartbeat, killing pid %s before relaunch", name, pid)
@@ -443,6 +455,80 @@ class Supervisor:
         log.info(
             "%s: launched worker pid %s (%s)", inst.name, getattr(proc, "pid", "?"), " ".join(args)
         )
+
+    # --- opening a closed emulator ----------------------------------------------------
+
+    def _opening_note(self, inst: S.InstanceSettings, now: datetime) -> str | None:
+        """The card note while this instance's last open took and is inside OPEN_RETRY_S,
+        else None for the plain offline note."""
+        last = self._opened.get(inst.name)
+        if not self._open_emulator or last is None:
+            return None
+        at, took = last
+        if not took or (now - at).total_seconds() >= OPEN_RETRY_S:
+            return None
+        return f"Opening {_EMULATOR_LABELS[inst.emulator]}; waiting for it to boot"
+
+    def _maybe_open(self, inst: S.InstanceSettings, now: datetime) -> str | None:
+        """behavior.open_emulator, after an adb probe miss: open the emulator when its
+        process is not running, at most once per instance per OPEN_RETRY_S, failed opens
+        included. Returns the card note, or None for the plain offline note. Never raises:
+        a broken open must not cost the tick its backoff and alert."""
+        if not self._open_emulator:
+            return None
+        name = inst.name
+        last = self._opened.get(name)
+        if last is not None and (now - last[0]).total_seconds() < OPEN_RETRY_S:
+            return self._opening_note(inst, now)
+        try:
+            if inst.emulator == "mumu":
+                took = self._open_mumu_instance(inst)
+            else:
+                took = self._open_bluestacks(name)
+        except Exception as exc:
+            self._warn_open_once(name, f"opening the emulator failed: {exc}")
+            return None
+        if took is None:  # already running, or MuMu could not be located
+            return None
+        self._opened[name] = (now, took)
+        return self._opening_note(inst, now)
+
+    def _open_bluestacks(self, name: str) -> bool | None:
+        """None when HD-Player already runs this instance, else whether the open took.
+        open_player() logs its own failure."""
+        if self._find_player(name) is not None:
+            return None
+        log.warning("%s: BlueStacks is closed; opening it", name)
+        return self._open_player(self._emulator_path, name, log=log.warning) is not None
+
+    def _open_mumu_instance(self, inst: S.InstanceSettings) -> bool | None:
+        """The same for MuMu through mumu-cli. The index comes from the adb port, so a
+        renamed instance still finds its own. None when MuMu already runs it or when
+        mumu-cli, the install or the index cannot be found, or info gives no answer."""
+        name = inst.name
+        root = self._mumu_root()
+        cli = emulator.mumu_cli(root)
+        if root is None or cli is None:
+            self._warn_open_once(name, "MuMu's mumu-cli.exe not found; cannot open MuMu")
+            return None
+        index = emulator.mumu_index(root, inst.adb_port)
+        if index is None:
+            self._warn_open_once(name, f"no MuMu instance has adb port {inst.adb_port}")
+            return None
+        running = self._mumu_running(cli, index)
+        if running is None:
+            self._warn_open_once(name, f"mumu-cli info -v {index} gave no answer")
+            return None
+        if running:
+            return None
+        log.warning("%s: MuMu %d is closed; opening it", name, index)
+        return self._open_mumu(cli, index, log=log.warning) is not None
+
+    def _warn_open_once(self, name: str, message: str) -> None:
+        """One warning per instance until it answers adb again, not one every probe."""
+        if name not in self._open_warned:
+            self._open_warned.add(name)
+            log.warning("%s: open_emulator: %s", name, message)
 
     # --- the emulator guard -----------------------------------------------------------
 
@@ -832,6 +918,8 @@ def _error_view(inst: S.InstanceSettings) -> InstanceView:
     )
 
 
-def _offline_note(retry: datetime, now: datetime) -> str:
+def _offline_note(retry: datetime, now: datetime, kind: str = "bluestacks") -> str:
     minutes = max(1, round((retry - now).total_seconds() / 60))
+    if kind == "mumu":
+        return f"MuMu not reachable. Retrying in {minutes} min."
     return f"BlueStacks window not found. Retrying in {minutes} min."

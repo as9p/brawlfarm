@@ -8,11 +8,15 @@ the BlueStacks services are shared with every other instance.
 
 Each helper does one thing and returns. boot_done() never loops and nothing here sleeps
 past the grace it was given, because the caller is the supervisor's 60 s tick.
+
+The mumu_* helpers and open_mumu() do the same for MuMu Player through its mumu-cli, for
+behavior.open_emulator: a MuMu instance is told apart by its mumu-cli index, never by name.
 """
 
 from __future__ import annotations
 
 import ctypes
+import json
 import math
 import subprocess
 import sys
@@ -21,11 +25,13 @@ from pathlib import Path
 
 import psutil
 
+from brawlfarm.setup import discover
 from brawlfarm.supervisor.process import Runner, _default_runner, pid_alive
 
 PLAYER_NAME = "HD-Player.exe"
 INSTANCE_FLAG = "--instance"
 BOOT_PROP = "sys.boot_completed"
+MUMU_CLI = Path("nx_main") / "mumu-cli.exe"  # under MuMu's install folder
 
 _GB = 1024**3  # binary, the same unit as PowerShell's 1GB
 _WM_CLOSE = 0x0010
@@ -232,3 +238,63 @@ def boot_done(
     except (OSError, subprocess.SubprocessError, ValueError):
         return False
     return out.strip() == "1"
+
+
+def mumu_cli(root: Path | None) -> Path | None:
+    """mumu-cli.exe under MuMu's install folder, or None when there is no install or no exe."""
+    if root is None:
+        return None
+    cli = Path(root) / MUMU_CLI
+    return cli if cli.is_file() else None
+
+
+def mumu_index(
+    root: Path, port: int, parse: Callable[[Path], list] = discover.parse_mumu_vms
+) -> int | None:
+    """The mumu-cli -v index of the MuMu instance whose adb port is ``port``, read from the
+    vms folder rather than the instance name, which the owner may change. None when no
+    instance has that port."""
+    for found in parse(Path(root) / "vms"):
+        if found.adb_port == port:
+            try:
+                return int(found.name.removeprefix("MuMu"))
+            except ValueError:
+                return None
+    return None
+
+
+def mumu_running(
+    cli: str | Path, index: int, timeout_s: float = 10.0, runner: Runner = _default_runner
+) -> bool | None:
+    """One ``mumu-cli info -v <index>``: its JSON's is_process_started. None when the call
+    fails or the answer has no such flag, so the caller can tell closed from cannot tell."""
+    try:
+        data = json.loads(runner([str(cli), "info", "-v", str(int(index))], timeout_s))
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        return None
+    started = data.get("is_process_started") if isinstance(data, dict) else None
+    return started if isinstance(started, bool) else None
+
+
+def open_mumu(
+    cli: str | Path,
+    index: int,
+    popen: Callable[..., subprocess.Popen] = subprocess.Popen,
+    log: Callable[[str], None] = print,
+) -> int | None:
+    """``mumu-cli control -v <index> launch``, started like open_player(): detached, no
+    console window, no handles of ours. Returns the PID of mumu-cli, not of the emulator, or
+    None (and logs why) when it could not start."""
+    try:
+        proc = popen(
+            [str(cli), "control", "-v", str(int(index)), "launch"],
+            cwd=str(Path(cli).parent),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=_DETACHED_FLAGS,
+        )
+    except (OSError, ValueError) as exc:
+        log(f"open MuMu {index}: failed: {exc}")
+        return None
+    return proc.pid

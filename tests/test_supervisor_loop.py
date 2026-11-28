@@ -373,6 +373,211 @@ def test_offline_backoff_and_alert(tmp_path, world, monkeypatch) -> None:
     assert _view(views, "Pie64").state == InstanceState.STARTING
 
 
+# behavior.open_emulator: the supervisor opens a closed emulator after an adb probe miss
+
+
+@dataclass
+class FakeMuMu:
+    """mumu-cli stand-ins: info answers from ``started`` by index, control only records."""
+
+    started: dict[int, bool | None] = field(default_factory=dict)
+    infos: list[int] = field(default_factory=list)
+    launches: list[tuple[str, int]] = field(default_factory=list)
+
+    def running(self, cli, index):
+        self.infos.append(index)
+        return self.started.get(index, False)
+
+    def open(self, cli, index, log=print):
+        self.launches.append((str(cli), index))
+        return 777
+
+
+def _mumu_install(root: Path, vms: dict[int, int], cli: bool = True) -> Path:
+    """A MuMu install folder: mumu-cli.exe (an empty file) and one vms folder per index."""
+    for index, port in vms.items():
+        configs = root / "vms" / f"MuMuPlayerGlobal-15.0-{index}" / "configs"
+        configs.mkdir(parents=True)
+        vm = {"vm": {"nat": {"port_forward": {"adb": {"host_port": str(port)}}}}}
+        (configs / "vm_config.json").write_text(json.dumps(vm), encoding="utf-8")
+    if cli:
+        (root / "nx_main").mkdir(parents=True)
+        (root / "nx_main" / "mumu-cli.exe").write_bytes(b"")
+    return root
+
+
+def make_open_sup(
+    tmp_path: Path,
+    world: World,
+    *,
+    name: str = "Rome64",
+    port: int = 5565,
+    kind: str = "bluestacks",
+    on: bool = True,
+    mumu: FakeMuMu | None = None,
+    mumu_root: Path | None = None,
+) -> Supervisor:
+    """One instance, so nothing else launches, with open_emulator set and fake MuMu
+    plumbing; never a real emulator or mumu-cli."""
+    s = S.AppSettings(instances=[S.InstanceSettings(name=name, adb_port=port, emulator=kind)])
+    s.behavior.open_emulator = on
+    S.save(s, tmp_path)
+    mumu = mumu or FakeMuMu()
+    sup = Supervisor(
+        s,
+        tmp_path,
+        clock=world.clock,
+        probe=world.probe,
+        launcher=world.launcher,
+        alive=world.is_alive,
+        killer=world.kill,
+        sleep=lambda _s: None,
+        events_refresh=world.refresh,
+        pinger=world.ping,
+        find_player=world.find_player,
+        private_gb=world.private_gb,
+        commit_free_gb=world.commit_free_gb,
+        close_player=world.close_player,
+        open_player=world.open_player,
+        boot_done=world.boot_done,
+        mumu_root=lambda: mumu_root,
+        mumu_running=mumu.running,
+        open_mumu=mumu.open,
+    )
+    scheduler.set_enabled([name], False)
+    return sup
+
+
+def test_open_emulator_off_opens_nothing(tmp_path, world) -> None:
+    sup = make_open_sup(tmp_path, world, on=False)
+    world.online[5565] = False
+    v = _view(sup.tick(), "Rome64")
+    assert world.opens == []
+    assert v.note == "BlueStacks window not found. Retrying in 2 min."
+
+
+def test_open_emulator_opens_a_closed_bluestacks_once_per_window(tmp_path, world) -> None:
+    sup = make_open_sup(tmp_path, world)
+    world.online[5565] = False
+    v = _view(sup.tick(), "Rome64")  # miss 1: opened, retry in 2 min
+    assert world.opens == [(S.DEFAULT_EMULATOR_PATH, "Rome64")]
+    assert v.state == InstanceState.OFFLINE
+    assert v.note == "Opening BlueStacks; waiting for it to boot"
+    world.players.clear()  # it never came up
+    world.now += timedelta(minutes=1)
+    v = _view(sup.tick(), "Rome64")  # inside the backoff: no probe, the note stays
+    assert v.note == "Opening BlueStacks; waiting for it to boot"
+    world.now += timedelta(minutes=1)
+    v = _view(sup.tick(), "Rome64")  # miss 2 at 120 s: inside OPEN_RETRY_S, not again
+    world.now += timedelta(minutes=4)
+    v = _view(sup.tick(), "Rome64")  # miss 3 at 360 s
+    assert len(world.opens) == 1
+    assert v.note == "Opening BlueStacks; waiting for it to boot"
+    world.now += timedelta(minutes=8)
+    v = _view(sup.tick(), "Rome64")  # miss 4 at 840 s: past OPEN_RETRY_S, opened again
+    assert len(world.opens) == 2
+    assert v.note == "Opening BlueStacks; waiting for it to boot"
+    assert world.launches == []
+
+
+def test_open_emulator_leaves_a_running_bluestacks_alone(tmp_path, world) -> None:
+    sup = make_open_sup(tmp_path, world)
+    world.online[5565] = False
+    world.players["Rome64"] = 4321  # HD-Player is up, adb is not yet
+    v = _view(sup.tick(), "Rome64")
+    assert world.opens == []
+    assert v.note == "BlueStacks window not found. Retrying in 2 min."
+
+
+def test_open_emulator_shows_the_offline_note_when_the_open_fails(tmp_path, world) -> None:
+    sup = make_open_sup(tmp_path, world)
+    world.online[5565] = False
+    world.open_ok = False
+    v = _view(sup.tick(), "Rome64")
+    assert len(world.opens) == 1
+    assert v.note == "BlueStacks window not found. Retrying in 2 min."
+    world.now += timedelta(minutes=2)
+    sup.tick()  # a failed open is rate limited too
+    assert len(world.opens) == 1
+
+
+def test_open_emulator_opens_nothing_when_stop_is_wanted(tmp_path, world) -> None:
+    sup = make_open_sup(tmp_path, world)
+    world.online[5565] = False
+    sup.stop("Rome64")
+    v = _view(sup.tick(), "Rome64")
+    assert world.opens == []
+    assert v.state == InstanceState.STOPPED
+
+
+def test_open_emulator_finds_a_renamed_mumu_instance_by_port(tmp_path, world) -> None:
+    root = _mumu_install(tmp_path / "MuMuPlayer", {0: 16384, 2: 16448})
+    mumu = FakeMuMu()
+    sup = make_open_sup(
+        tmp_path, world, name="Farm1", port=16448, kind="mumu", mumu=mumu, mumu_root=root
+    )
+    world.online[16448] = False
+    v = _view(sup.tick(), "Farm1")
+    assert mumu.infos == [2]
+    assert mumu.launches == [(str(root / "nx_main" / "mumu-cli.exe"), 2)]
+    assert world.opens == []  # never HD-Player for a MuMu instance
+    assert v.note == "Opening MuMu; waiting for it to boot"
+
+
+def test_open_emulator_leaves_a_running_mumu_alone(tmp_path, world) -> None:
+    root = _mumu_install(tmp_path / "MuMuPlayer", {1: 16416})
+    mumu = FakeMuMu(started={1: True})
+    sup = make_open_sup(
+        tmp_path, world, name="MuMu1", port=16416, kind="mumu", mumu=mumu, mumu_root=root
+    )
+    world.online[16416] = False
+    v = _view(sup.tick(), "MuMu1")
+    assert mumu.infos == [1]
+    assert mumu.launches == []
+    assert v.note == "MuMu not reachable. Retrying in 2 min."
+
+
+def test_open_emulator_without_mumu_cli_warns_once(tmp_path, world, caplog) -> None:
+    root = _mumu_install(tmp_path / "MuMuPlayer", {1: 16416}, cli=False)
+    mumu = FakeMuMu()
+    sup = make_open_sup(
+        tmp_path, world, name="MuMu1", port=16416, kind="mumu", mumu=mumu, mumu_root=root
+    )
+    world.online[16416] = False
+    with caplog.at_level("WARNING", logger="brawlfarm.supervisor"):
+        v = _view(sup.tick(), "MuMu1")
+        world.now += timedelta(minutes=2)
+        sup.tick()
+        world.now += timedelta(minutes=4)
+        sup.tick()
+    assert mumu.infos == mumu.launches == []
+    assert v.note == "MuMu not reachable. Retrying in 2 min."
+    assert sum("mumu-cli.exe not found" in r.getMessage() for r in caplog.records) == 1
+
+
+def test_open_emulator_survives_a_mumu_helper_that_raises(tmp_path, world) -> None:
+    root = _mumu_install(tmp_path / "MuMuPlayer", {1: 16416})
+    mumu = FakeMuMu()
+
+    def broken(cli, index):
+        raise RuntimeError("boom")
+
+    mumu.running = broken
+    sup = make_open_sup(
+        tmp_path, world, name="MuMu1", port=16416, kind="mumu", mumu=mumu, mumu_root=root
+    )
+    world.online[16416] = False
+    v = _view(sup.tick(), "MuMu1")
+    assert v.state == InstanceState.OFFLINE
+    assert v.note == "MuMu not reachable. Retrying in 2 min."
+
+
+def test_offline_note_names_the_emulator() -> None:
+    retry = T0 + timedelta(minutes=4)
+    assert L._offline_note(retry, T0) == "BlueStacks window not found. Retrying in 4 min."
+    assert L._offline_note(retry, T0, "mumu") == "MuMu not reachable. Retrying in 4 min."
+
+
 def test_events_refresh_only_with_a_token(tmp_path, world) -> None:
     sup = make_sup(tmp_path, world, ("Pie64",))
     sup.settings.connection.brawl_api_token = ""
