@@ -72,8 +72,8 @@ export function SettingsNav() {
         </ul>
         <span
           aria-hidden="true"
-          data-edge-fade=""
-          className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-ground to-transparent min-[820px]:hidden"
+          data-edge=""
+          className="pointer-events-none absolute inset-y-0 right-0 w-px bg-line min-[820px]:hidden"
         />
       </div>
     </nav>
