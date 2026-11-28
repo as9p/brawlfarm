@@ -49,7 +49,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 ];
 
 function linkClass(isActive: boolean): string {
-  return `block rounded-[6px] border-l-2 px-2 py-1.5 text-[13px] whitespace-nowrap transition-colors duration-[120ms] ${
+  return `block rounded-[6px] border-l-2 px-2 py-1.5 text-[13px] whitespace-nowrap press ${
     isActive ? "border-accent bg-panel-2 text-text" : "border-transparent text-muted hover:text-text"
   }`;
 }

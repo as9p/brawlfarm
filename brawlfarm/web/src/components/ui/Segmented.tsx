@@ -78,7 +78,7 @@ export function Segmented<T extends string>({
             aria-checked={selected}
             tabIndex={index === tabStop ? 0 : -1}
             onClick={() => onChange(option.value)}
-            className={`h-6 rounded-[4px] px-2 text-[12px] transition-colors duration-[120ms] ${selected ? "bg-accent text-accent-ink" : "text-muted hover:text-text"} ${FOCUS_RING}`}
+            className={`press h-6 rounded-[4px] px-2 text-[12px] select-none ${selected ? "bg-accent text-accent-ink" : "text-muted hover:text-text"} ${FOCUS_RING}`}
           >
             {option.label}
           </button>

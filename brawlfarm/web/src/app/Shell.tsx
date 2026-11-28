@@ -9,6 +9,7 @@
  * height beside the content.
  */
 import type { ReactNode } from "react";
+import { useLocation } from "react-router";
 
 import { AlertsDrawer } from "./AlertsDrawer";
 import { Rail } from "./Rail";
@@ -19,6 +20,7 @@ export interface ShellProps {
 }
 
 export function Shell({ children }: ShellProps) {
+  const section = useLocation().pathname.split("/")[1] ?? "";
   return (
     <div className="min-h-screen bg-ground text-text">
       {/* First in the DOM, so it is the first tab stop. sr-only rather than display:none:
@@ -36,7 +38,11 @@ export function Shell({ children }: ShellProps) {
           {/* tabIndex -1 so the skip link moves focus here and not only the scroll
               position. */}
           <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 p-4">
-            {children}
+            {/* Keyed by the section, so moving between sections plays the arrival once
+                and moving inside one (a settings tab, another instance) does not. */}
+            <div key={section} className="page-in">
+              {children}
+            </div>
           </main>
         </div>
       </div>

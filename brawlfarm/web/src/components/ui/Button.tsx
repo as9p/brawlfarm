@@ -35,7 +35,9 @@ export function buttonClass(
   variant: NonNullable<ButtonProps["variant"]>,
   size: NonNullable<ButtonProps["size"]>,
 ): string {
-  return `inline-flex items-center gap-1.5 rounded-[6px] font-medium transition-[background-color,border-color,color] duration-[120ms] disabled:cursor-not-allowed disabled:opacity-50 ${SIZES[size]} ${VARIANTS[variant]}`;
+  // `press` (theme.css) carries the colour transition and the pointer-down shrink, so a
+  // press is seen on the frame it lands rather than when the click comes back up.
+  return `press inline-flex items-center gap-1.5 rounded-[6px] font-medium select-none disabled:cursor-not-allowed disabled:opacity-50 ${SIZES[size]} ${VARIANTS[variant]}`;
 }
 
 export function Button({

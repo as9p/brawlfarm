@@ -278,7 +278,7 @@ export function Schedule({ name }: { name: string }) {
             type="button"
             aria-label="Resume schedule"
             onClick={() => void patch({ clear_override: true }, null)}
-            className="rounded-[6px] p-1 text-muted transition-colors duration-[120ms] hover:text-text"
+            className="rounded-[6px] p-1 text-muted press hover:text-text"
           >
             <X size={16} strokeWidth={1.6} aria-hidden="true" />
           </button>

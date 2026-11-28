@@ -66,7 +66,7 @@ function Label({ name, x, y, on, onHighlight, children }: LabelProps) {
       onMouseEnter={() => onHighlight(name)}
       onMouseLeave={() => onHighlight(null)}
       style={{ left: `${(x / FRAME_W) * 100}%`, top: `${(y / FRAME_H) * 100}%` }}
-      className={`pointer-events-auto absolute rounded-[4px] border border-line bg-panel px-1 text-[11px] text-text transition-opacity duration-[120ms] hover:opacity-100 focus-visible:opacity-100 ${
+      className={`pointer-events-auto absolute rounded-[4px] border border-line bg-panel px-1 text-[11px] text-text transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 ${
         on ? "opacity-100" : "opacity-0"
       }`}
     >

@@ -177,7 +177,7 @@ export function InstanceCard({ inst }: InstanceCardProps) {
 
   return (
     <article
-      className={`relative rounded-[10px] border border-line bg-panel p-3 transition-colors duration-[120ms] hover:border-accent ${CARD_RING}`}
+      className={`relative rounded-[10px] border border-line bg-panel p-3 transition-colors duration-150 ease-[var(--ease-fluid)] hover:border-accent ${CARD_RING}`}
     >
       {inst.state === "offline" ? (
         <OfflineBlock

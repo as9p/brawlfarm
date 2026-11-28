@@ -4,9 +4,10 @@
  * Toaster shows the head of the queue in lib/toast.ts, so exactly one is visible and the
  * rest wait their turn. The hairline bar drains over the toast's own duration, which is
  * longer when an Undo is on offer because the user has a decision to make. The drain is a
- * single CSS width transition rather than a repainting timer, so the compositor sweeps it
- * smoothly instead of stepping it. A reader who asked for less motion never starts it and
- * gets the same bar standing still.
+ * single CSS transform transition (scaleX from the left edge) rather than a repainting
+ * timer or a width change, so the compositor sweeps it without a layout per frame. A
+ * reader who asked for less motion never starts it and gets the same bar standing still.
+ * Each toast rises 8 px into place as it arrives, from the bottom edge it sits against.
  *
  * An Undo is usually an API call, so a failed one has to land somewhere: it becomes a
  * second toast carrying the API's own sentence, never a silent unhandled rejection and
@@ -140,7 +141,7 @@ export function Toast({ item }: ToastProps) {
     <div
       role={isBad ? "alert" : undefined}
       aria-live={isBad ? undefined : "polite"}
-      className="pointer-events-auto w-[320px] overflow-hidden rounded-[10px] border border-line bg-panel"
+      className="toast-in pointer-events-auto w-[320px] overflow-hidden rounded-[10px] border border-line bg-panel"
     >
       <div className="flex items-center gap-3 px-3 py-2">
         {Icon !== null && (
@@ -166,10 +167,10 @@ export function Toast({ item }: ToastProps) {
       <div
         aria-hidden="true"
         data-drain=""
-        className={`h-px ${TONE_BAR[item.tone]}`}
+        className={`h-px origin-left ${TONE_BAR[item.tone]}`}
         style={{
-          width: drained ? "0%" : "100%",
-          transition: drained ? `width ${item.durationMs}ms linear` : undefined,
+          transform: drained ? "scaleX(0)" : "scaleX(1)",
+          transition: drained ? `transform ${item.durationMs}ms linear` : undefined,
         }}
       />
     </div>
