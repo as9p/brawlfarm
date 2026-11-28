@@ -486,7 +486,21 @@ GALLERY_CANNON_LEFT = (200, 620)
 GALLERY_CANNON_RIGHT = (1400, 620)
 GALLERY_MAX_ROUNDS = 30  # cannon taps per session, three times the live count, then fall through
 
-# Repeat guard for the controller's UNKNOWN-path handlers (daily streak, team invite):
+# Android "Rate Brawl Stars" dialog (LATER / NEVER / REVIEW). Live on MuMu, 2026-11-28: it
+# opened over the Daily Wins screen after a match, ignored the safe-point taps and BACK, and
+# ended in recover("stuck_returning") after 2.5 minutes. It is a native dialog, so a cheap
+# structure gate comes first: the blank band between its body text and its buttons is one
+# flat, low-saturation fill (dark card on MuMu: BGR 36,32,29, std 0). On 9,986 real non-dialog
+# frames 28 passed it and none passed the OCR. OCR then confirms the title and finds the
+# NEVER button (NEVER stops it coming back; REVIEW opens the Play Store and is never tapped).
+# Measured on MuMu 1600x900 DPI 240 only; a different dialog layout misses the gate and falls
+# back to the old stuck_returning recovery.
+RATE_DIALOG_GAP_REGION = (440, 475, 1160, 500)  # the flat band above the button row
+RATE_DIALOG_GAP_MAX_STD = 4.0  # per-channel std of that band, 0.0 on the live frame
+RATE_DIALOG_GAP_MAX_SAT = 80  # HSV saturation; loading screens (dark red, S 240) fail this
+RATE_DIALOG_CARD_REGION = (400, 340, 1200, 560)  # title, body and buttons, OCR'd here
+
+# Repeat guard for the controller's UNKNOWN-path handlers (rate dialog, daily streak, team invite):
 # this many consecutive loop iterations taking the SAME handler branch escalate to
 # recover("<name>_stuck") instead of running the handler again.
 HANDLER_REPEAT_MAX = 4

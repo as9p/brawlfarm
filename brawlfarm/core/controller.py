@@ -1660,12 +1660,35 @@ class Controller:
         self.tap(config.INVITE_REJECT_BUTTON, kind="invite_reject")
         time.sleep(config.TAP_SETTLE)
 
+    def handle_rate_dialog(self, screen) -> None:
+        """The Android "Rate Brawl Stars" dialog (LATER / NEVER / REVIEW). Safe-point taps
+        and BACK do not close it (live on MuMu, 2026-11-28). Tap the OCR'd NEVER, so it
+        does not come back; else LATER. Never REVIEW: it leaves the game for the Play Store.
+        Neither found -> no tap; the repeat guard escalates to recover("rate_dialog_stuck").
+        The phase is left alone: the screen under the dialog is handled on the next tick."""
+        region = config.RATE_DIALOG_CARD_REGION
+        for word in ("NEVER", "LATER"):
+            point = vision.find_text(screen, word, region=region)
+            if point is not None:
+                self.dl.event("popup_close", popup="rate_dialog", action=word.lower())
+                self.log(f"Rate Brawl Stars dialog -> {word}")
+                self.tap(point, kind=f"rate_{word.lower()}")
+                time.sleep(config.TAP_SETTLE)
+                return
+        self.log("Rate Brawl Stars dialog: no NEVER or LATER read, waiting")
+
     def _unknown_modal(self, screen, state) -> bool:
-        """The off-hot-path modal checks on UNKNOWN frames (daily streak, team invite).
-        Runs the matching handler through the repeat guard and returns True when one ran,
-        so the loop skips the rest of the tick; returns False (and clears the guard: some
-        other branch is about to run) otherwise."""
+        """The off-hot-path modal checks on UNKNOWN frames (rate dialog, daily streak, team
+        invite). Runs the matching handler through the repeat guard and returns True when
+        one ran, so the loop skips the rest of the tick; returns False (and clears the
+        guard: some other branch is about to run) otherwise."""
         if state == State.UNKNOWN:
+            # Android "Rate Brawl Stars" dialog: sits over any screen (live over Daily Wins)
+            # and ignores taps outside it and BACK. Checked first: its structure gate is
+            # cheaper than the streak OCR, and it covers whatever is under it.
+            if states.is_rate_dialog(screen):
+                self._guarded_handler("rate_dialog", self.handle_rate_dialog, screen)
+                return True
             # DAILY STREAK login-reward popup: blocks the menu, close_x misses its ✕, and
             # it survives game-relaunch recovery -> a match_timeout loop.
             if states.is_daily_streak(screen):
@@ -2087,7 +2110,7 @@ class Controller:
                         self._clear_handler_repeat()
                         self.handle_popup(screen)
                         continue
-                    # DAILY STREAK and TEAM INVITE modals: OCR-detected only on UNKNOWN
+                    # RATE dialog, DAILY STREAK and TEAM INVITE modals: detected only on UNKNOWN
                     # frames (keeps the hot path cheap), handled under a repeat guard that
                     # escalates to recover() when the same handler keeps coming back.
                     if self._unknown_modal(screen, state):
