@@ -28,6 +28,34 @@ def write_status(data_dir, fields: dict) -> None:
         pass
 
 
+def process_start_time() -> float:
+    """This process's wall-clock start (epoch seconds), or now if psutil cannot say. Now
+    is a little later than the real start, which only ever errs toward keeping a flag."""
+    try:
+        import os
+
+        import psutil
+
+        return psutil.Process(os.getpid()).create_time()
+    except Exception:
+        return time.time()
+
+
+def clear_stale_stop_flag(data_dir, started_at: float) -> bool:
+    """At worker startup: delete a ``stop.flag`` left by the stop that ended the PREVIOUS
+    worker, so it does not instantly stop this one. A flag written after ``started_at`` is
+    a Stop the owner sent while this worker was still starting (BF19): keep it. Returns
+    True when such a fresh flag is kept, so the caller stops at its first chance."""
+    flag = Path(data_dir) / "stop.flag"
+    try:
+        if flag.stat().st_mtime < started_at:
+            flag.unlink(missing_ok=True)
+            return False
+        return True
+    except OSError:  # missing (the usual case) or unreadable: nothing to honor
+        return False
+
+
 def read_status(data_dir) -> dict | None:
     """Read a farm's ``status.json`` (for the control panel / watchdog). Returns the parsed
     dict, or None if it's missing/unreadable. Adds ``age_s`` = seconds since its ``ts`` so a

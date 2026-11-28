@@ -77,16 +77,6 @@ RESULTS_STUCK_TAPS = 10  # consecutive results-advance taps without leaving RESU
 # (real results clear in 2-3 taps; 10 means the UI is dead)
 
 
-def _process_start_time() -> float:
-    """This process's wall-clock start (epoch seconds), or now if psutil cannot say."""
-    try:
-        import psutil
-
-        return psutil.Process(os.getpid()).create_time()
-    except Exception:
-        return time.time()
-
-
 class Controller:
     def __init__(
         self,
@@ -149,9 +139,8 @@ class Controller:
         self._stop_flag_seen = False
         self._soft_stop_since = None  # monotonic ts when a soft-stop reason appeared
         # Wall-clock start of this process, the line between a leftover stop.flag
-        # and one sent while we start. psutil when it can say, else now (a little later
-        # than the real start, which only ever errs toward keeping a fresh flag).
-        self._process_started_at = _process_start_time()
+        # and one sent while we start.
+        self._process_started_at = status.process_start_time()
         # Labeled frame recorder (calibration corpora): off unless a `record.flag`
         # file sits next to stop.flag in DATA_DIR. Observation only — it never taps,
         # never changes a State, and swallows its own errors.
@@ -1951,21 +1940,11 @@ class Controller:
             pass
 
     def _clear_stale_stop_flag(self) -> None:
-        """Remove a stop.flag left by the stop that ended the PREVIOUS worker, so it
-        does not instantly stop this one. A flag written after this process started
-        is a stop the owner sent while we were still starting (BF19): keep it and
-        honor it at the first menu instead of deleting it unseen."""
-        flag = config.DATA_DIR / "stop.flag"
-        try:
-            if flag.stat().st_mtime < self._process_started_at:
-                flag.unlink(missing_ok=True)
-            else:
-                self._stop_flag_seen = True
-                self.log("stop.flag sent during startup -> stopping at the first menu")
-        except FileNotFoundError:
-            pass
-        except OSError:
-            pass
+        """Drop a leftover stop.flag; keep one sent while we were still starting (BF19)
+        and honor it at the first menu instead of deleting it unseen."""
+        if status.clear_stale_stop_flag(config.DATA_DIR, self._process_started_at):
+            self._stop_flag_seen = True
+            self.log("stop.flag sent during startup -> stopping at the first menu")
 
     def _soft_stop_reason(self) -> str | None:
         """Why this worker should stop at the NEXT MENU (between games): the

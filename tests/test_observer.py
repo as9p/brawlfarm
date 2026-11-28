@@ -76,6 +76,31 @@ def test_stop_flag_ends_the_session(data: Path, monkeypatch) -> None:
     assert not (data / "record.flag").exists()
 
 
+def test_a_leftover_stop_flag_is_cleared_at_startup(data: Path) -> None:
+    import os
+    import time
+
+    flag = data / "stop.flag"
+    flag.write_text("stop\n", encoding="utf-8")
+    old = time.time() - 600  # from the stop that ended the previous worker
+    os.utime(flag, (old, old))
+    obs = observer.Observer(max_minutes=0.0)
+    obs.run()
+    assert obs.frames == 1  # it ran to its cap, the old flag did not stop it
+    assert not flag.exists()
+
+
+def test_a_stop_sent_while_starting_ends_the_session_at_once(data: Path) -> None:
+    """BF19: the switch turned off while the observer was still starting is kept and
+    honored, not deleted as a leftover."""
+    obs = observer.Observer()
+    obs._started_at -= 30  # this process started 30 s ago
+    (data / "stop.flag").write_text("stop\n", encoding="utf-8")  # written since
+    obs.run()
+    assert obs.frames <= 1
+    assert not (data / "record.flag").exists()
+
+
 def test_a_display_that_is_not_1600x900_never_starts(data: Path, monkeypatch) -> None:
     monkeypatch.setattr(adb, "screen_size", lambda: (1280, 720))
     with pytest.raises(SystemExit, match="1280x720"):
