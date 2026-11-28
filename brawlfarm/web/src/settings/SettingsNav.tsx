@@ -7,7 +7,7 @@
  * without this component tracking the route itself.
  *
  * Under 820 px the column becomes a horizontal row that scrolls, which is the same move the
- * shell rail makes at the same width. The scrolling edge carries a fade, the same cue the
+ * shell rail makes at the same width. The scrolling edge carries a hairline, the same cue the
  * recent games table draws, so the sections past it, About last, read as cut off rather
  * than absent.
  */
