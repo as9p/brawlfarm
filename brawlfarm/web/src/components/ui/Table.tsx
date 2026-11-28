@@ -17,8 +17,8 @@
  * The overflow box is itself positioned so that absolutely positioned span stays clipped
  * inside it instead of escaping to the nearest positioned ancestor.
  *
- * A table with a `minWidth` overflows on a narrow panel, so it also gets a fading strip down
- * its right edge: a table that has to be scrolled sideways needs to look like one. The strip
+ * A table with a `minWidth` overflows on a narrow panel, so it also gets a hairline down its
+ * right edge: a table that has to be scrolled sideways needs to look like one. The line
  * is decoration and nothing else, so it is aria-hidden and takes no pointer events. It is a
  * sibling of the overflow box rather than a child of it, positioned on a wrapper of its own:
  * inside the box it would be placed against the scrolling content and slide off the edge it
@@ -206,7 +206,7 @@ export function Table<Row>({
       {box}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-panel to-transparent"
+        className="pointer-events-none absolute inset-y-0 right-0 w-px bg-line"
       />
     </div>
   );

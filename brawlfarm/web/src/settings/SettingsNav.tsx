@@ -7,7 +7,7 @@
  * without this component tracking the route itself.
  *
  * Under 820 px the column becomes a horizontal row that scrolls, which is the same move the
- * shell rail makes at the same width. The scrolling edge carries a fade, the same cue the
+ * shell rail makes at the same width. The scrolling edge carries a hairline, the same cue the
  * recent games table draws, so the sections past it, About last, read as cut off rather
  * than absent.
  */
@@ -72,8 +72,8 @@ export function SettingsNav() {
         </ul>
         <span
           aria-hidden="true"
-          data-edge-fade=""
-          className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-ground to-transparent min-[820px]:hidden"
+          data-edge=""
+          className="pointer-events-none absolute inset-y-0 right-0 w-px bg-line min-[820px]:hidden"
         />
       </div>
     </nav>
