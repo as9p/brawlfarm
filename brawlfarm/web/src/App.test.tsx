@@ -215,7 +215,7 @@ describe("App", () => {
     render(<App />);
     // The wizard's step rail, which no other page has. This document already names an adb
     // path and an instance, so the wizard opens further along than step 1.
-    expect(await screen.findByRole("button", { name: "BlueStacks" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Emulator" })).toBeInTheDocument();
     // No rail, no top bar, no alerts drawer: there is no fleet to frame yet.
     expect(screen.queryByRole("link", { name: "Fleet" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Alerts/ })).not.toBeInTheDocument();
