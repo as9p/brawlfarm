@@ -76,12 +76,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Setup step 1: BlueStacks", () => {
+describe("Setup step 1: Emulator", () => {
   it("says what it is doing while the scan runs, then shows what it found", async () => {
     const { release } = server(["hold"]);
     renderWithProviders(<Setup />, { route: "/setup" });
     // By heading, because the step rail beside it carries the same word as a button.
-    expect(await screen.findByRole("heading", { name: "BlueStacks" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Emulator" })).toBeInTheDocument();
     expect(screen.getByText("brawlfarm talks to BlueStacks or MuMu through adb.")).toBeInTheDocument();
     expect(await screen.findByText("Scanning…")).toBeInTheDocument();
     expect(screen.getByText("Asking adb for devices")).toBeInTheDocument();

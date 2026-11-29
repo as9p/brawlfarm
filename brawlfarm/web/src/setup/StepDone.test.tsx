@@ -173,7 +173,7 @@ describe("Setup step 5: Done", () => {
     await landOnDone();
 
     await userEvent.click(screen.getByRole("button", { name: "Run the checks again" }));
-    expect(await screen.findByRole("heading", { name: "BlueStacks" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Emulator" })).toBeInTheDocument();
   });
 
   it("asks for an instance where the start switch would be", async () => {

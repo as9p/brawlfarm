@@ -65,9 +65,9 @@ If you would rather have a window than a browser tab, `uv sync --group desktop` 
 
 The wizard lives at `http://127.0.0.1:8765/setup`. With nothing configured yet, the Fleet page offers it behind an Open setup button, and once you are past it, Settings, Connection has a Run setup again link.
 
-It has five steps, listed down the left as BlueStacks, Instances, Display, Stats and Done. Every step writes straight to `config.toml` as you go, so you can close the tab and pick it up later. You can press a step you have already passed to go back and check what you typed; a step you have not reached yet is disabled.
+It has five steps, listed down the left as Emulator, Instances, Display, Stats and Done. Every step writes straight to `config.toml` as you go, so you can close the tab and pick it up later. You can press a step you have already passed to go back and check what you typed; a step you have not reached yet is disabled.
 
-### BlueStacks
+### Emulator
 
 The step scans for adb the moment it opens and tells you what it found. While it is working it shows a Scanning chip and the line "Asking adb for devices", which can take a few seconds.
 

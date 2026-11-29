@@ -21,13 +21,13 @@ describe("StepRail", () => {
     // The number in front of each label is decoration, so it is in the text content but
     // not in the name a screen reader reads, which is what the queries below go by.
     expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
-      "1BlueStacks",
+      "1Emulator",
       "2Instances",
       "3Display",
       "4Stats",
       "5Done",
     ]);
-    expect(screen.getByRole("button", { name: "BlueStacks" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Emulator" })).toBeInTheDocument();
   });
 
   it("marks the step you are on and checks the ones already finished", () => {
@@ -38,7 +38,7 @@ describe("StepRail", () => {
       "aria-current",
       "step",
     );
-    expect(screen.getByRole("button", { name: "BlueStacks" })).not.toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Emulator" })).not.toHaveAttribute(
       "aria-current",
     );
     // The check is decoration: the name a screen reader reads is still the label.
@@ -55,7 +55,7 @@ describe("StepRail", () => {
     await userEvent.click(screen.getByRole("button", { name: "Stats" }));
     expect(gone).toEqual([]);
 
-    await userEvent.click(screen.getByRole("button", { name: "BlueStacks" }));
+    await userEvent.click(screen.getByRole("button", { name: "Emulator" }));
     expect(gone).toEqual(["bluestacks"]);
   });
 });

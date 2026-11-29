@@ -30,7 +30,7 @@ export interface SetupStep {
 }
 
 export const SETUP_STEPS: readonly SetupStep[] = [
-  { id: "bluestacks", label: "BlueStacks" },
+  { id: "bluestacks", label: "Emulator" },
   { id: "instances", label: "Instances" },
   { id: "display", label: "Display" },
   { id: "stats", label: "Stats" },
