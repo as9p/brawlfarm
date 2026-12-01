@@ -505,7 +505,9 @@ def test_mumu_running_cannot_tell_when_the_call_fails() -> None:
 def test_open_mumu_launches_by_index_detached() -> None:
     popen = FakePopen()
     cli = r"C:\Program Files\Netease\MuMuPlayer\nx_main\mumu-cli.exe"
-    assert E.open_mumu(cli, 3, popen=popen) == 555
+    kept: list[set[int]] = []
+    assert E.open_mumu(cli, 3, popen=popen, windows=lambda: {11}, keep_down=kept.append) == 555
+    assert kept == [{11}]  # the windows up before the launch are passed on, left alone
     assert popen.argv == [cli, "control", "-v", "3", "launch"]
     kw = popen.kwargs
     assert kw.get("shell", False) is False
@@ -519,5 +521,78 @@ def test_open_mumu_launches_by_index_detached() -> None:
 def test_open_mumu_reports_a_start_that_failed() -> None:
     lines: list[str] = []
     popen = FakePopen(FileNotFoundError("no such file"))
-    assert E.open_mumu("missing.exe", 0, popen=popen, log=lines.append) is None
+    kept: list[set[int]] = []
+    assert (
+        E.open_mumu(
+            "missing.exe", 0, popen=popen, log=lines.append, windows=set, keep_down=kept.append
+        )
+        is None
+    )
     assert "failed" in lines[0]
+    assert kept == []  # nothing launched, nothing to minimize
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, s: float) -> None:
+        self.now += s
+
+
+def test_minimize_new_windows_leaves_old_ones_and_gives_up_after_tries() -> None:
+    clock = FakeClock()
+    # pass 1: only the old window; pass 2 on: the player window is up; it keeps coming
+    # back, as if MuMu or the owner restored it
+    scans = iter([{1}, {1, 2}, {1, 2}, {1, 2, 3}])
+    sent: list[int] = []
+    n = E.minimize_new_windows(
+        {1},
+        seconds=2.0,
+        interval=0.25,
+        tries=2,
+        windows=lambda: next(scans, {1, 2, 3}),
+        minimize=sent.append,
+        sleep=clock.sleep,
+        clock=clock,
+    )
+    assert 1 not in sent  # up before the launch: never touched
+    assert sent.count(2) == 2 and sent.count(3) == 2  # then the owner wins
+    assert n == len(sent) == 4
+    assert clock.now == pytest.approx(2.0)
+
+
+def test_minimize_new_windows_survives_a_failed_scan() -> None:
+    clock = FakeClock()
+    calls = {"n": 0}
+
+    def windows() -> set[int]:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OSError("enum failed")
+        return {5}
+
+    sent: list[int] = []
+    E.minimize_new_windows(
+        set(), seconds=1.0, windows=windows, minimize=sent.append, sleep=clock.sleep, clock=clock
+    )
+    assert sent == [5, 5, 5]
+
+
+def test_open_mumu_launches_even_when_the_window_scan_fails() -> None:
+    popen = FakePopen()
+    kept: list[set[int]] = []
+
+    def windows() -> set[int]:
+        raise OSError("enum failed")
+
+    assert E.open_mumu("cli.exe", 0, popen=popen, windows=windows, keep_down=kept.append) == 555
+    assert kept == [set()]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="user32 window scan")
+def test_mumu_windows_finds_none_for_a_name_nothing_runs() -> None:
+    assert E.mumu_windows(("no-such-process-xyz.exe",)) == set()
