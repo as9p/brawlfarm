@@ -116,6 +116,10 @@ def _uvicorn_server(app, port: int):
             app,
             host="127.0.0.1",  # loopback only; there is no authentication (spec section 3)
             port=port,
+            # The loopback guard must see the real TCP peer. uvicorn otherwise trusts
+            # X-Forwarded-For from 127.0.0.1, so `tailscale serve` (docs/install.md)
+            # would show up as the phone's tailnet address and be refused.
+            proxy_headers=False,
             log_level="warning",
             log_config=None,  # keep our handlers; uvicorn's default config replaces them
             access_log=False,

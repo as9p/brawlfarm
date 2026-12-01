@@ -139,3 +139,13 @@ async def test_ctrl_c_stops_the_supervisor_even_though_uvicorn_re_raises_it() ->
     # run_forever ran to its own end instead of being cancelled part-way: that is what
     # lets a tick already in flight finish and log "supervisor loop stopped".
     assert sup.finished is True
+
+
+def test_the_real_server_binds_loopback_and_ignores_forwarded_headers() -> None:
+    """Behind `tailscale serve` the TCP peer is 127.0.0.1 but X-Forwarded-For names the
+    phone; the loopback guard must judge the peer, so uvicorn must not rewrite it."""
+    from brawlfarm.__main__ import _uvicorn_server
+
+    config = _uvicorn_server(object(), 8765).config
+    assert config.host == "127.0.0.1"
+    assert config.proxy_headers is False
