@@ -286,6 +286,35 @@ describe("TrophyChart", () => {
     }
   });
 
+  it("thins the x labels to what fits on a phone and keeps every one on a wide panel", () => {
+    let width = 200;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly callback: ResizeObserverCallback) {}
+        observe() {
+          this.callback(
+            [{ contentRect: { width } } as ResizeObserverEntry],
+            this as unknown as ResizeObserver,
+          );
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      const count = () => screen.getByTestId("chart-x-axis").children.length;
+      const phone = mount(daily(30), ["Pie64"], "30d");
+      // 200 px holds the two ends and nothing between them at 110 px a label.
+      expect(count()).toBe(2);
+      phone.unmount();
+      width = 1000;
+      mount(daily(30), ["Pie64"], "30d");
+      expect(count()).toBe(5);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("draws one gridline per y tick", () => {
     const { container } = mount();
     expect(container.querySelectorAll("[data-gridline]")).toHaveLength(

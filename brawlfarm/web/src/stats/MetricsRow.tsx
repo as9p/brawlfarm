@@ -3,8 +3,10 @@
  * separated by a 1 px rule. No tiles, no big numbers, no sparkline. The row is the
  * summary, so it is the one thing on the page that is always readable at a glance.
  *
- * Nothing here truncates. A cell keeps a floor of 104 px and the row wraps under it, so a
- * phone gets two or three columns of readable figures rather than six cells of "37...".
+ * Nothing here truncates. Below 1024 px the six cells sit in an even grid instead, two
+ * columns on a phone and three up to 1024, so every row starts flush left with no rule in
+ * front of it and a long value such as "1 h 30 min" keeps its cell's padding. A cell still
+ * keeps a floor of 104 px, so it never reads as "37...".
  *
  * Two placeholders stand in for numbers that would be a lie: "After 30 min" while the
  * range is too short for a rate to mean anything, and "Not yet" when there is nothing at
@@ -60,7 +62,7 @@ function Figure({
   return (
     <div
       data-testid={`metric-${label}`}
-      className="flex min-w-[104px] flex-1 flex-col gap-0.5 border-l border-line px-3 first:border-l-0 first:pl-0"
+      className="flex min-w-[104px] flex-1 flex-col gap-0.5 border-l border-line px-3 first:border-l-0 first:pl-0 max-[599px]:odd:border-l-0 max-[599px]:odd:pl-0 min-[600px]:max-[1023px]:nth-[3n+1]:border-l-0 min-[600px]:max-[1023px]:nth-[3n+1]:pl-0"
     >
       <span
         data-testid="metric-value"
@@ -86,7 +88,7 @@ export function MetricsRow({ summary, placements }: MetricsRowProps) {
   const placed = placements.reduce((sum, row) => sum + row.games, 0);
   const placedTone = placed < FEW_PLACED ? "text-muted" : undefined;
   return (
-    <div className="flex flex-wrap items-start rounded-[10px] border border-line bg-panel px-3 py-2">
+    <div className="grid grid-cols-2 items-start gap-y-2 rounded-[10px] border border-line bg-panel px-3 py-2 min-[600px]:grid-cols-3 min-[1024px]:flex min-[1024px]:flex-wrap min-[1024px]:gap-y-0">
       <Figure label="Games" value={num(summary.games)} />
       <Figure
         label="Trophies"
