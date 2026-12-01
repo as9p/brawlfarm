@@ -69,6 +69,16 @@ The play extras add PyAV, which decodes the scrcpy play stream and old `match-N.
 
 Turning recordings and video into a labelled training set for the play mode detector is its own kit under `tools/play/`; see [play-training.md](play-training.md).
 
+### From your phone over Tailscale
+
+The panel only listens on 127.0.0.1 and has no login. To reach it from your other Tailscale devices, let Tailscale proxy it:
+
+```
+tailscale serve --bg --https=8765 http://127.0.0.1:8765
+```
+
+Then open `https://<this-pc>.<tailnet>.ts.net:8765/` on the phone. Only devices on your tailnet can reach it. Never use `tailscale funnel` for the panel: that puts it on the public internet with no login. `tailscale serve --https=8765 off` removes it.
+
 ## Settings
 
 Settings live in `%LOCALAPPDATA%\brawlfarm\config.toml` (override the folder with `BRAWLFARM_HOME`). Add one `[[instances]]` table per BlueStacks instance with its `name` and `adb_port`; each instance's files live under `instances/<name>/`. Stopping the process leaves workers running; the next start reattaches to them through their status files.

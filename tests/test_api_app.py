@@ -56,7 +56,17 @@ def test_a_non_loopback_client_is_refused(api) -> None:
     assert r.json() == {"detail": "loopback only"}
 
 
-@pytest.mark.parametrize("host", ["evil.example", "evil.example:8765", "192.168.1.20:8765"])
+@pytest.mark.parametrize(
+    "host",
+    [
+        "evil.example",
+        "evil.example:8765",
+        "192.168.1.20:8765",
+        "ts.net",
+        "evil-ts.net",
+        "x.ts.net.evil",
+    ],
+)
 def test_a_foreign_host_header_is_refused(api, host) -> None:
     """DNS rebinding: the peer is 127.0.0.1 but the Host header names the attacker's site."""
     client, _sup, _home = api
@@ -66,7 +76,8 @@ def test_a_foreign_host_header_is_refused(api, host) -> None:
 
 
 @pytest.mark.parametrize(
-    "host", ["127.0.0.1:8765", "127.0.0.1:9000", "localhost:5173", "localhost"]
+    "host",
+    ["127.0.0.1:8765", "127.0.0.1:9000", "localhost:5173", "localhost", "pc.tail1234.ts.net:8765"],
 )
 def test_the_hosts_the_panel_really_uses_pass(api, host) -> None:
     client, _sup, _home = api
