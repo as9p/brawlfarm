@@ -191,12 +191,15 @@ export function Stats() {
             view={view}
             onView={(next) => write({ view: next })}
           />
+          {/* min-w-0 on both cells: a grid item's minimum is its content's width, so the
+              brawler table would otherwise widen the column past a phone screen instead of
+              scrolling inside its own overflow wrapper. */}
           <div className="grid items-start gap-3 min-[900px]:grid-cols-[1fr_320px]">
-            <section className="flex flex-col gap-2 rounded-[10px] border border-line bg-panel p-3">
+            <section className="flex min-w-0 flex-col gap-2 rounded-[10px] border border-line bg-panel p-3">
               <h2 className="text-[13px] font-semibold">Brawlers</h2>
               <BrawlerTable rows={stats.data.brawlers} />
             </section>
-            <div className="flex flex-col gap-3">
+            <div className="flex min-w-0 flex-col gap-3">
               <PlacementBars rows={stats.data.placements} />
               <TrophiesByPlacement rows={stats.data.summary.trophies_by_placement} />
             </div>

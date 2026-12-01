@@ -18,7 +18,7 @@
  * moves it, and so do Left, Right, Home, End and Escape, with a polite live region
  * carrying the readout for a reader who cannot see the panel beside it.
  */
-import { type KeyboardEvent, type MouseEvent, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useCallback, useState } from "react";
 
 import type { StatsPoint, StatsRange, StatsSeries } from "../api/types";
 import { Button } from "../components/ui/Button";
@@ -108,6 +108,10 @@ const X_TICKS = 5;
  * drawn in. A candidate that does not clear its neighbour by this much is dropped rather
  * than nudged: three stamps drawn over each other say less than one. */
 const X_LABEL_GAP = 120;
+/** The same room in screen pixels: a stamp like "Nov 30, 12:31" is about 86 px at 11 px
+ * type. On a wide panel X_LABEL_GAP is the larger of the two and decides; on a phone the
+ * plot is a third as wide, 120 units is under 40 px, and this one takes over. */
+const X_LABEL_PX = 110;
 /** How many day rows the table shows before it asks. Two weeks is a screen of rows and
  * the width of the range most of the panel is read at. */
 const DAY_CAP = 14;
@@ -152,6 +156,15 @@ export function TrophyChart({ series, instances, range, view, onView }: TrophyCh
   const [showAll, setShowAll] = useState(false);
   const [cursor, setCursor] = useState<number | null>(null);
   const active = hover ?? cursor;
+  // The x axis's drawn width, so the label gap can be held in real pixels. Null until the
+  // first measurement, and in jsdom, where X_LABEL_GAP alone decides as it always did.
+  const [axisWidth, setAxisWidth] = useState<number | null>(null);
+  const axisRef = useCallback((node: HTMLDivElement | null) => {
+    if (node === null || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setAxisWidth(entry.contentRect.width));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   // The legend follows the chips, so an instance the API sent no entry for still shows.
   const ordered: StatsSeries[] = instances.map(
@@ -188,9 +201,13 @@ export function TrophyChart({ series, instances, range, view, onView }: TrophyCh
 
   /** The x axis: the two ends always, and as many of the X_TICKS evenly spaced moments
    * between as fit. A candidate is placed only where it clears the last placed label and
-   * the far end by X_LABEL_GAP, so an hour of games bunched together drops labels instead
+   * the far end by labelGap, so an hour of games bunched together drops labels instead
    * of printing them over each other. Two neighbours that format the same are one label,
    * so a range whose ends fall on one day does not print that day twice. */
+  const labelGap =
+    axisWidth === null || axisWidth <= 0
+      ? X_LABEL_GAP
+      : Math.max(X_LABEL_GAP, (X_LABEL_PX * PLOT_W) / axisWidth);
   const xTicks: { ms: number; text: string }[] = [];
   const placeLabel = (ms: number): void => {
     const text = clock(new Date(ms).toISOString());
@@ -204,7 +221,7 @@ export function TrophyChart({ series, instances, range, view, onView }: TrophyCh
       const ms = moments[Math.round((i * (moments.length - 1)) / (X_TICKS - 1))];
       const at = xFor(ms);
       const kept = xFor(xTicks[xTicks.length - 1].ms);
-      if (at - kept >= X_LABEL_GAP && lastX - at >= X_LABEL_GAP) placeLabel(ms);
+      if (at - kept >= labelGap && lastX - at >= labelGap) placeLabel(ms);
     }
     if (lastMs !== firstMs) placeLabel(lastMs);
   }
@@ -466,6 +483,7 @@ export function TrophyChart({ series, instances, range, view, onView }: TrophyCh
           </div>
 
           <div
+            ref={axisRef}
             data-testid="chart-x-axis"
             className="relative ml-[52px] mr-[72px] h-[14px] text-[11px] text-muted"
           >

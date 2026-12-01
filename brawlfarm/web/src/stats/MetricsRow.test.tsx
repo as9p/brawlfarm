@@ -157,6 +157,17 @@ describe("MetricsRow", () => {
     }
   });
 
+  it("lays the cells out on an even two-column grid at phone width", () => {
+    renderWithProviders(<MetricsRow summary={summary()} placements={PLACED} />);
+    const row = screen.getByTestId("metric-Games").parentElement;
+    expect(row).toHaveClass("grid", "grid-cols-2", "min-[1024px]:flex");
+    // A cell that starts a phone row has no rule and no left padding in front of it.
+    expect(screen.getByTestId("metric-Win rate")).toHaveClass(
+      "max-[599px]:odd:border-l-0",
+      "max-[599px]:odd:pl-0",
+    );
+  });
+
   it("gives every number tabular figures and keeps its unit on the same line", () => {
     renderWithProviders(<MetricsRow summary={summary()} placements={PLACED} />);
     for (const node of screen.getAllByTestId("metric-value")) {
