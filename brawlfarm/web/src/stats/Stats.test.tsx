@@ -145,6 +145,15 @@ describe("Stats", () => {
     expect(heading.closest("div.grid")).toHaveClass("items-start");
   });
 
+  it("lets the brawler table scroll inside its cell rather than widen the page", async () => {
+    server();
+    mount();
+    const heading = await screen.findByRole("heading", { name: "Brawlers" });
+    const grid = heading.closest("div.grid");
+    expect(grid?.children.length).toBe(2);
+    for (const cell of Array.from(grid?.children ?? [])) expect(cell).toHaveClass("min-w-0");
+  });
+
   it("rewrites the URL and refetches when a chip is toggled", async () => {
     const calls = server();
     mount();
