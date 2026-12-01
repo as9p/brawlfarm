@@ -221,6 +221,8 @@ class Controller:
         self._ceremony_count = 0  # ceremony screens cleared in the current run cycle
         self._gallery_rounds = 0  # forced-gallery cannon taps this session, never reset
         self._playing_modal_i = 0  # in-match iteration counter for the modal scan
+        self._blind_since: float | None = None  # playing without an IN_MATCH frame since
+        self._blind_reported = False  # that stretch already logged as blind_playing
         self._dismiss_tried = False  # recover() soft dismiss-ladder used this cycle
         self._update_checked = False  # game auto-update check used this run (unreadable: reset)
 
@@ -249,6 +251,7 @@ class Controller:
         self.phase_started = time.monotonic()
         self.unknown_clears = 0
         self._results_taps = 0  # results-stuck counter is per-visit (network-stuck)
+        self._blind_since = None
         self._write_status()
 
     def _maybe_shot(self, screen, tag: str) -> None:
@@ -1469,6 +1472,24 @@ class Controller:
         self._swipe_heading(self._heading)
         return "hide"
 
+    def _note_blind(self, screen, state) -> None:
+        """Time a stretch of the playing phase with no IN_MATCH frame. The bot sends no
+        input then, and after about 25 s the game kicks it for idling (BF22: the in-match
+        template missed every frame of a match on some maps). A stretch longer than
+        config.BLIND_PLAYING_S is logged once, with a frame, so it cannot stay silent."""
+        now = time.monotonic()
+        if self._blind_since is None:
+            self._blind_since = now
+            self._blind_reported = False
+            return
+        seconds = now - self._blind_since
+        if self._blind_reported or seconds < config.BLIND_PLAYING_S:
+            return
+        self._blind_reported = True
+        self.dl.event("blind_playing", seconds=round(seconds), state=state.value)
+        self.event_shot(screen, "blind_playing")
+        self.log(f"playing for {seconds:.0f} s without an in-match frame (state {state.value})")
+
     def phase_playing(self, screen, state) -> None:
         if state in (State.RESULTS, State.TROPHY_SCREEN):
             self._end_match()
@@ -1480,7 +1501,9 @@ class Controller:
             self.recover("match_timeout")
             return
         if state != State.IN_MATCH:
+            self._note_blind(screen, state)
             return  # loading / transient — do NOT blind-swipe (only act when in-match)
+        self._blind_since = None
         # In-match modal scan (r8 self-heal, live incident: a gray "Server error:
         # 43" box sat over the match forever — the PLAYING phase never scanned for
         # modals). Cheap, but throttled to every Nth in-match iteration to protect the
