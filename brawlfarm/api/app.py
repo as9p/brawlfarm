@@ -56,7 +56,11 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1"})
 # port, so 127.0.0.1:8765, a --port run and the Vite dev server on localhost:5173 all
 # pass. A page that rebinds its own DNS name to 127.0.0.1 still sends that name, so the
 # loopback peer check alone cannot stop it and this list does.
-ALLOWED_HOSTS = ("127.0.0.1", "localhost")
+# *.ts.net is the machine's Tailscale name: `tailscale serve` proxies tailnet devices to
+# 127.0.0.1 and keeps their Host header. Only Tailscale hands out ts.net names, so a
+# rebinding page cannot use one. Never expose the panel with `tailscale funnel`, which
+# opens that same name to the whole internet and the panel has no login.
+ALLOWED_HOSTS = ("127.0.0.1", "localhost", "*.ts.net")
 
 PLACEHOLDER_HTML = """<!doctype html>
 <html lang="en">
