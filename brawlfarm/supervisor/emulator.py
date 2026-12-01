@@ -12,8 +12,9 @@ past the grace it was given, because the caller is the supervisor's 60 s tick.
 The mumu_* helpers and open_mumu() do the same for MuMu Player through its mumu-cli, for
 behavior.open_emulator: a MuMu instance is told apart by its mumu-cli index, never by name.
 MuMu brings its windows to the front as it starts, on a desktop other programs share, so
-open_mumu() also minimizes the windows the launch opens without activating them; the game
-keeps running minimized.
+open_mumu() also minimizes the windows the launch opens, so they do not cover what is on
+screen; the game keeps running minimized. MuMu still takes the keyboard focus as it
+starts (Windows refuses to hand it back from a background process), until the next click.
 """
 
 from __future__ import annotations
