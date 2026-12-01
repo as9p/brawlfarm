@@ -582,6 +582,17 @@ def test_minimize_new_windows_survives_a_failed_scan() -> None:
     assert sent == [5, 5, 5]
 
 
+def test_open_mumu_launches_even_when_the_window_scan_fails() -> None:
+    popen = FakePopen()
+    kept: list[set[int]] = []
+
+    def windows() -> set[int]:
+        raise OSError("enum failed")
+
+    assert E.open_mumu("cli.exe", 0, popen=popen, windows=windows, keep_down=kept.append) == 555
+    assert kept == [set()]
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="user32 window scan")
 def test_mumu_windows_finds_none_for_a_name_nothing_runs() -> None:
     assert E.mumu_windows(("no-such-process-xyz.exe",)) == set()

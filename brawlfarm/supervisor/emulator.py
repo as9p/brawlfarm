@@ -291,9 +291,12 @@ def mumu_running(
     return started if isinstance(started, bool) else None
 
 
-def mumu_windows(names: tuple[str, ...] = MUMU_WINDOW_PROCS) -> set[int]:
-    """Handles of the visible, unowned, not minimized top-level windows of MuMu's processes.
-    Owned popups are left out: minimizing the main window takes them along."""
+def mumu_windows(
+    names: tuple[str, ...] = MUMU_WINDOW_PROCS, include_minimized: bool = False
+) -> set[int]:
+    """Handles of the visible, unowned top-level windows of MuMu's processes, minimized ones
+    only with ``include_minimized``. Owned popups are left out: minimizing the main window
+    takes them along."""
     if _user32 is None:
         return set()
     wanted = {n.lower() for n in names}
@@ -312,7 +315,7 @@ def mumu_windows(names: tuple[str, ...] = MUMU_WINDOW_PROCS) -> set[int]:
         if (
             hwnd
             and _user32.IsWindowVisible(hwnd)
-            and not _user32.IsIconic(hwnd)
+            and (include_minimized or not _user32.IsIconic(hwnd))
             and not _user32.GetWindow(hwnd, _GW_OWNER)
         ):
             owner = ctypes.c_ulong()
@@ -361,6 +364,11 @@ def minimize_new_windows(
     return sent
 
 
+def _mumu_windows_before() -> set[int]:
+    """Every MuMu window up before a launch, minimized ones too, so none of them is touched."""
+    return mumu_windows(include_minimized=True)
+
+
 def _minimize_in_background(before: set[int]) -> None:
     threading.Thread(
         target=minimize_new_windows, args=(before,), name="mumu-minimize", daemon=True
@@ -372,7 +380,7 @@ def open_mumu(
     index: int,
     popen: Callable[..., subprocess.Popen] = subprocess.Popen,
     log: Callable[[str], None] = print,
-    windows: Callable[[], set[int]] = mumu_windows,
+    windows: Callable[[], set[int]] = _mumu_windows_before,
     keep_down: Callable[[set[int]], object] = _minimize_in_background,
 ) -> int | None:
     """``mumu-cli control -v <index> launch``, started like open_player(): detached, no
@@ -380,7 +388,10 @@ def open_mumu(
     without taking focus (``keep_down``, a background thread); the windows already up are
     read first so they are left alone. Returns the PID of mumu-cli, not of the emulator,
     or None (and logs why) when it could not start."""
-    before = windows()
+    try:
+        before = windows()
+    except Exception:  # the launch must not depend on the window scan
+        before = set()
     try:
         proc = popen(
             [str(cli), "control", "-v", str(int(index)), "launch"],
