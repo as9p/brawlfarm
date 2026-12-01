@@ -242,3 +242,25 @@ def test_playing_modal_scan_throttled_off_cadence(monkeypatch):
     c._playing_modal_i = 0  # first iteration -> 1 % EVERY != 0, scan skipped
     c.phase_playing(object(), State.IN_MATCH)
     assert seen["n"] == 0  # the gate wasn't even evaluated this iteration
+
+
+def test_playing_logs_one_blind_event_after_a_long_unknown_stretch(monkeypatch):
+    # BF22: the in-match template missed every frame, the bot sent nothing and the game
+    # kicked it for idling, with nothing in the log. A long UNKNOWN stretch while
+    # playing now leaves one blind_playing event; an IN_MATCH frame ends the stretch.
+    c = _playing_ctrl(monkeypatch)
+    c._blind_since = None
+    c._blind_reported = False
+    clock = {"t": 100.0}
+    monkeypatch.setattr(ctrlmod.time, "monotonic", lambda: clock["t"])
+    c.phase_started = 100.0
+    for _ in range(3):
+        c.phase_playing(object(), State.UNKNOWN)
+        clock["t"] += config.BLIND_PLAYING_S
+    blind = [f for e, f in c.dl.events if e == "blind_playing"]
+    assert len(blind) == 1
+    assert blind[0]["state"] == "unknown"
+    assert blind[0]["seconds"] >= config.BLIND_PLAYING_S
+    assert c.taps == []  # still never blind-swipes
+    c.phase_playing(object(), State.IN_MATCH)
+    assert c._blind_since is None

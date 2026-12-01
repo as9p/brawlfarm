@@ -6,7 +6,7 @@ machine (core/controller.py) uses these; UNKNOWN is resolved by phase context.
 
 Validated separations (own screen vs others) at the thresholds below:
   play / playagain / proceed / exit / trophy_screen -> crisp (~1.0 vs <=0.5)
-  matchmaking -> clean;  teams_left (in-match) -> 0.98-1.0 vs <=0.47 off-match
+  matchmaking -> clean;  teams_left (in-match, lettering only) -> >=0.87 vs <=0.60 off-match
   reload (disconnect) -> 1.0 on both disconnect modals; other_device distinguishes them
 """
 

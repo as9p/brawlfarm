@@ -237,7 +237,22 @@ COLOR_ONLY_TEMPLATES = frozenset({"close_x"})
 PHASE_CLASSIFY = os.environ.get("BRAWL_PHASE_CLASSIFY", "1") != "0"
 
 MATCH_THRESHOLD = 0.85  # default template-match confidence (0..1)
-IN_MATCH_THRESHOLD = 0.70  # "Teams left:" HUD match (lower: text over varying maps)
+# "Teams left:" HUD match, on the lettering only (TEXT_MASK_TEMPLATES). The full-box
+# match at 0.70 missed clear in-match frames on some maps (0.689 to 0.697 on all 9 MuMu
+# Idle Disconnect frames of 2026-11-30 and 2026-12-01, BF22): the bot saw UNKNOWN, sent
+# no input, and the game kicked it for idling. Lettering-only, measured on 2,673 frames
+# (BlueStacks captures, MuMu events, a YouTube set): every in-match frame at or above
+# 0.873, every other frame at or below 0.60.
+IN_MATCH_THRESHOLD = 0.80
+# Templates matched on their white lettering only, so the background inside the box
+# cannot drag the score down. Lettering = gray above TEXT_MASK_WHITE, widened by 2 px;
+# fewer than TEXT_MASK_MIN_PIXELS such pixels and the full box is matched instead.
+TEXT_MASK_TEMPLATES = frozenset({"teams_left"})
+TEXT_MASK_WHITE = 200
+TEXT_MASK_MIN_PIXELS = 100
+# Seconds of the playing phase without an IN_MATCH frame before a blind_playing event
+# is logged. Above the match-start loading screen, below the game's ~25 s idle kick.
+BLIND_PLAYING_S = 15.0
 # "Players found N/12" line in the queue screen (276x45), gray-matched. Measured on the
 # 2026-09 corpus: queue frames at or above 0.99, every other frame at or below 0.51.
 MATCHMAKING_THRESHOLD = 0.85

@@ -97,6 +97,45 @@ def _load_template_gray(name: str) -> np.ndarray:
     return _read_template_gray(*_stat_key(name))
 
 
+@lru_cache(maxsize=16)
+def _read_text_mask(path_str: str, mtime_ns: int) -> np.ndarray | None:
+    """The lettering of a text template: its white pixels widened by 2 px to take in the
+    dark outline. None when the template has too little white to be text (a re-cropped
+    override that is not white lettering), so the match falls back to the full box."""
+    gray = _read_template_gray(path_str, mtime_ns)
+    text = (gray > config.TEXT_MASK_WHITE).astype(np.uint8)
+    if int(text.sum()) < config.TEXT_MASK_MIN_PIXELS:
+        return None
+    return cv2.dilate(text, np.ones((5, 5), np.uint8)) * 255
+
+
+def _match(screen: np.ndarray, name: str) -> tuple[float, tuple[int, int], int, int]:
+    """One template match: (best score, top-left of the best spot, template h, w).
+
+    Follows config.GRAY_MATCH and the COLOR_ONLY_TEMPLATES carve-out. Templates in
+    config.TEXT_MASK_TEMPLATES are matched on their lettering only (see _read_text_mask):
+    the map behind "Teams left:" changes every match, and on some maps the background
+    half of the box pulled a clear in-match frame under the threshold (BF22)."""
+    key = _stat_key(name)
+    if config.GRAY_MATCH and name not in config.COLOR_ONLY_TEMPLATES:
+        template = _read_template_gray(*key)
+        haystack = _as_gray(screen)
+    else:
+        template = _read_template(*key)
+        haystack = screen
+    th, tw = template.shape[:2]
+    mask = _read_text_mask(*key) if name in config.TEXT_MASK_TEMPLATES else None
+    if mask is None:
+        result = cv2.matchTemplate(haystack, template, cv2.TM_CCOEFF_NORMED)
+    else:
+        if template.ndim == 3:
+            mask = cv2.merge([mask, mask, mask])
+        result = cv2.matchTemplate(haystack, template, cv2.TM_CCOEFF_NORMED, mask=mask)
+        result[~np.isfinite(result)] = 0  # a flat window divides by zero under a mask
+    _, max_val, _, max_loc = cv2.minMaxLoc(result)
+    return float(max_val), max_loc, th, tw
+
+
 # Per-frame grayscale cache: classify() calls find() up to ~10x on the SAME frame, so we
 # convert once and reuse (keyed by object identity — frames are never mutated in place).
 # Holding a reference to the last frame (~4 MB) is a fine trade for skipping ~9 cvtColors.
@@ -116,7 +155,7 @@ def _as_gray(screen: np.ndarray) -> np.ndarray:
 
 def threshold_for(name: str) -> float:
     """The threshold find() uses for this template when none is passed. Two templates
-    are tuned away from the default: "teams_left" is text over varying maps (lower) and
+    are tuned away from the default: "teams_left" is lettering-only (TEXT_MASK_TEMPLATES) and
     "matchmaking" hit 0.86 on a reward screen (higher). See config "Vision tuning"."""
     if name == "matchmaking":
         return config.MATCHMAKING_THRESHOLD
@@ -136,32 +175,7 @@ def find(screen: np.ndarray, name: str, threshold: float | None = None) -> Match
     threshold (config.COLOR_ONLY_TEMPLATES) keep matching in color. See config.py
     "Vision tuning" and the legacy research note "performance optimization", item 1
     (not ported)."""
-    if threshold is None:
-        threshold = threshold_for(name)
-
-    if config.GRAY_MATCH and name not in config.COLOR_ONLY_TEMPLATES:
-        template = _load_template_gray(name)
-        haystack = _as_gray(screen)
-    else:
-        template = _load_template(name)
-        haystack = screen
-    th, tw = template.shape[:2]
-
-    result = cv2.matchTemplate(haystack, template, cv2.TM_CCOEFF_NORMED)
-    _, max_val, _, max_loc = cv2.minMaxLoc(result)
-
-    if max_val < threshold:
-        return None
-
-    top_left = max_loc
-    return Match(
-        name=name,
-        confidence=float(max_val),
-        x=top_left[0] + tw // 2,
-        y=top_left[1] + th // 2,
-        w=tw,
-        h=th,
-    )
+    return find_with_score(screen, name, threshold)[0]
 
 
 def find_with_score(
@@ -174,16 +188,7 @@ def find_with_score(
     exactly like find()/score(), so its verdict matches find()'s on the same frame."""
     if threshold is None:
         threshold = threshold_for(name)
-    if config.GRAY_MATCH and name not in config.COLOR_ONLY_TEMPLATES:
-        template = _load_template_gray(name)
-        haystack = _as_gray(screen)
-    else:
-        template = _load_template(name)
-        haystack = screen
-    th, tw = template.shape[:2]
-    result = cv2.matchTemplate(haystack, template, cv2.TM_CCOEFF_NORMED)
-    _, max_val, _, max_loc = cv2.minMaxLoc(result)
-    max_val = float(max_val)
+    max_val, max_loc, th, tw = _match(screen, name)
     if max_val < threshold:
         return None, max_val
     return (
@@ -203,15 +208,7 @@ def score(screen: np.ndarray, name: str) -> float:
     """Return just the best match confidence (0..1), ignoring the threshold.
     Handy for debugging / tuning. Follows config.GRAY_MATCH (including the
     COLOR_ONLY_TEMPLATES carve-out) so tuning reflects what find() actually does."""
-    if config.GRAY_MATCH and name not in config.COLOR_ONLY_TEMPLATES:
-        template = _load_template_gray(name)
-        haystack = _as_gray(screen)
-    else:
-        template = _load_template(name)
-        haystack = screen
-    result = cv2.matchTemplate(haystack, template, cv2.TM_CCOEFF_NORMED)
-    _, max_val, _, _ = cv2.minMaxLoc(result)
-    return float(max_val)
+    return _match(screen, name)[0]
 
 
 # --- color detection (for the dynamic ability buttons) -----------------------
