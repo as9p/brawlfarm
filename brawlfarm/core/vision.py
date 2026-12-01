@@ -131,7 +131,9 @@ def _match(screen: np.ndarray, name: str) -> tuple[float, tuple[int, int], int, 
         if template.ndim == 3:
             mask = cv2.merge([mask, mask, mask])
         result = cv2.matchTemplate(haystack, template, cv2.TM_CCOEFF_NORMED, mask=mask)
-        result[~np.isfinite(result)] = 0  # a flat window divides by zero under a mask
+        # A flat or near-flat window divides by (almost) zero under a mask: NaN, inf or a
+        # finite score past 1. None of those is a real match, so they read as no match.
+        result[~np.isfinite(result) | (result > 1.001)] = 0
     _, max_val, _, max_loc = cv2.minMaxLoc(result)
     return float(max_val), max_loc, th, tw
 

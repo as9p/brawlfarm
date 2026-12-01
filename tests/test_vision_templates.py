@@ -75,6 +75,11 @@ def test_teams_left_mask_survives_a_flat_frame():
     flat = np.full((130, 440, 3), 90, dtype=np.uint8)
     assert vision.find(flat, "teams_left") is None
     assert vision.score(flat, "teams_left") == 0.0
+    # near-flat: one-level noise, where the normalization can blow up past 1
+    rng = np.random.default_rng(3)
+    near = (90 + rng.integers(0, 2, size=(130, 440, 3))).astype(np.uint8)
+    assert vision.find(near, "teams_left") is None
+    assert vision.score(near, "teams_left") <= 1.001
 
 
 def test_teams_left_override_without_lettering_matches_the_full_box(tmp_path: Path):
