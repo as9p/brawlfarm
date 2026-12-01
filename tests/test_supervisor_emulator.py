@@ -505,9 +505,18 @@ def test_mumu_running_cannot_tell_when_the_call_fails() -> None:
 def test_open_mumu_launches_by_index_detached() -> None:
     popen = FakePopen()
     cli = r"C:\Program Files\Netease\MuMuPlayer\nx_main\mumu-cli.exe"
-    kept: list[set[int]] = []
-    assert E.open_mumu(cli, 3, popen=popen, windows=lambda: {11}, keep_down=kept.append) == 555
-    assert kept == [{11}]  # the windows up before the launch are passed on, left alone
+    kept: list[tuple[set[int], int]] = []
+    pid = E.open_mumu(
+        cli,
+        3,
+        popen=popen,
+        windows=lambda: {11},
+        foreground=lambda: 42,
+        keep_down=lambda b, p: kept.append((b, p)),
+    )
+    assert pid == 555
+    # the windows up before the launch are left alone; the active one gets the focus back
+    assert kept == [({11}, 42)]
     assert popen.argv == [cli, "control", "-v", "3", "launch"]
     kw = popen.kwargs
     assert kw.get("shell", False) is False
@@ -521,10 +530,16 @@ def test_open_mumu_launches_by_index_detached() -> None:
 def test_open_mumu_reports_a_start_that_failed() -> None:
     lines: list[str] = []
     popen = FakePopen(FileNotFoundError("no such file"))
-    kept: list[set[int]] = []
+    kept: list[object] = []
     assert (
         E.open_mumu(
-            "missing.exe", 0, popen=popen, log=lines.append, windows=set, keep_down=kept.append
+            "missing.exe",
+            0,
+            popen=popen,
+            log=lines.append,
+            windows=set,
+            foreground=lambda: 0,
+            keep_down=lambda b, p: kept.append(b),
         )
         is None
     )
@@ -545,17 +560,21 @@ class FakeClock:
 
 def test_minimize_new_windows_leaves_old_ones_and_gives_up_after_tries() -> None:
     clock = FakeClock()
-    # pass 1: only the old window; pass 2 on: the player window is up; it keeps coming
-    # back, as if MuMu or the owner restored it
+    # window 1 was up before the launch; 2 and 3 are MuMu's new ones and keep coming
+    # back up, as if MuMu or the owner restored them
     scans = iter([{1}, {1, 2}, {1, 2}, {1, 2, 3}])
     sent: list[int] = []
     n = E.minimize_new_windows(
         {1},
+        prev=0,
         seconds=2.0,
         interval=0.25,
         tries=2,
         windows=lambda: next(scans, {1, 2, 3}),
+        is_minimized=lambda h: False,
         minimize=sent.append,
+        foreground=lambda: 99,
+        refocus=lambda p: None,
         sleep=clock.sleep,
         clock=clock,
     )
@@ -563,6 +582,46 @@ def test_minimize_new_windows_leaves_old_ones_and_gives_up_after_tries() -> None
     assert sent.count(2) == 2 and sent.count(3) == 2  # then the owner wins
     assert n == len(sent) == 4
     assert clock.now == pytest.approx(2.0)
+
+
+def test_minimize_new_windows_gives_the_focus_back_from_a_minimized_mumu() -> None:
+    clock = FakeClock()
+    sent: list[int] = []
+    back: list[int] = []
+    E.minimize_new_windows(
+        set(),
+        prev=42,
+        seconds=2.0,
+        tries=3,
+        windows=lambda: {7},
+        is_minimized=lambda h: True,  # already down, so no minimize is sent
+        minimize=sent.append,
+        foreground=lambda: 7,  # but it still holds the focus
+        refocus=back.append,
+        sleep=clock.sleep,
+        clock=clock,
+    )
+    assert sent == []
+    assert back == [42, 42, 42]  # three tries, then the owner wins
+
+
+def test_minimize_new_windows_leaves_the_focus_alone_elsewhere() -> None:
+    clock = FakeClock()
+    back: list[int] = []
+    for front, prev in ((5, 42), (7, 0)):  # an old window in front; nothing to go back to
+        E.minimize_new_windows(
+            {5},
+            prev=prev,
+            seconds=1.0,
+            windows=lambda: {5, 7},
+            is_minimized=lambda h: True,
+            minimize=lambda h: None,
+            foreground=lambda f=front: f,
+            refocus=back.append,
+            sleep=clock.sleep,
+            clock=clock,
+        )
+    assert back == []
 
 
 def test_minimize_new_windows_survives_a_failed_scan() -> None:
@@ -577,20 +636,31 @@ def test_minimize_new_windows_survives_a_failed_scan() -> None:
 
     sent: list[int] = []
     E.minimize_new_windows(
-        set(), seconds=1.0, windows=windows, minimize=sent.append, sleep=clock.sleep, clock=clock
+        set(),
+        prev=0,
+        seconds=1.0,
+        windows=windows,
+        is_minimized=lambda h: False,
+        minimize=sent.append,
+        foreground=lambda: 0,
+        sleep=clock.sleep,
+        clock=clock,
     )
     assert sent == [5, 5, 5]
 
 
 def test_open_mumu_launches_even_when_the_window_scan_fails() -> None:
     popen = FakePopen()
-    kept: list[set[int]] = []
+    kept: list[tuple[set[int], int]] = []
 
     def windows() -> set[int]:
         raise OSError("enum failed")
 
-    assert E.open_mumu("cli.exe", 0, popen=popen, windows=windows, keep_down=kept.append) == 555
-    assert kept == [set()]
+    pid = E.open_mumu(
+        "cli.exe", 0, popen=popen, windows=windows, keep_down=lambda b, p: kept.append((b, p))
+    )
+    assert pid == 555
+    assert kept == [(set(), 0)]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="user32 window scan")
