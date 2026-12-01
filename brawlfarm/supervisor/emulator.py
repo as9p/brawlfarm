@@ -12,8 +12,8 @@ past the grace it was given, because the caller is the supervisor's 60 s tick.
 The mumu_* helpers and open_mumu() do the same for MuMu Player through its mumu-cli, for
 behavior.open_emulator: a MuMu instance is told apart by its mumu-cli index, never by name.
 MuMu brings its windows to the front as it starts, on a desktop other programs share, so
-open_mumu() also minimizes the windows the launch opens and gives the focus back to the
-window that had it; the game keeps running minimized.
+open_mumu() also minimizes the windows the launch opens without activating them; the game
+keeps running minimized.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ MUMU_CLI = Path("nx_main") / "mumu-cli.exe"  # under MuMu's install folder
 
 _GB = 1024**3  # binary, the same unit as PowerShell's 1GB
 _WM_CLOSE = 0x0010
-_SW_SHOWMINNOACTIVE = 7  # minimize; an active window stays active, even minimized
+_SW_SHOWMINNOACTIVE = 7  # minimize, and leave the active window as it is
 _GW_OWNER = 4
 # The MuMu processes that open windows: the player ("Android Device") and the launcher.
 MUMU_WINDOW_PROCS = ("MuMuNxDevice.exe", "MuMuNxMain.exe")
@@ -87,16 +87,6 @@ if sys.platform == "win32":
     _user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
     _user32.IsIconic.restype = ctypes.c_int
     _user32.IsIconic.argtypes = [ctypes.c_void_p]
-    _user32.GetForegroundWindow.restype = ctypes.c_void_p
-    _user32.GetForegroundWindow.argtypes = []
-    _user32.SetForegroundWindow.restype = ctypes.c_int
-    _user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
-    _user32.IsWindow.restype = ctypes.c_int
-    _user32.IsWindow.argtypes = [ctypes.c_void_p]
-    _user32.AttachThreadInput.restype = ctypes.c_int
-    _user32.AttachThreadInput.argtypes = [ctypes.c_ulong, ctypes.c_ulong, ctypes.c_int]
-    _kernel32.GetCurrentThreadId.restype = ctypes.c_ulong
-    _kernel32.GetCurrentThreadId.argtypes = []
     _user32.GetWindow.restype = ctypes.c_void_p
     _user32.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
     _user32.PostMessageW.restype = ctypes.c_int
@@ -343,69 +333,33 @@ def _minimize_no_activate(hwnd: int) -> None:
         _user32.ShowWindow(hwnd, _SW_SHOWMINNOACTIVE)
 
 
-def _is_minimized(hwnd: int) -> bool:
-    return bool(_user32 is not None and _user32.IsIconic(hwnd))
-
-
-def _foreground() -> int:
-    return int(_user32.GetForegroundWindow() or 0) if _user32 is not None else 0
-
-
-def _give_focus_back(prev: int) -> bool:
-    """Make ``prev`` the active window again. Windows lets only the process in front move
-    the focus, so this thread's input is attached to the front window's thread for the
-    call, then detached. False when ``prev`` is gone or Windows refused."""
-    if _user32 is None or _kernel32 is None or not _user32.IsWindow(prev):
-        return False
-    front = _user32.GetWindowThreadProcessId(_user32.GetForegroundWindow(), None)
-    me = _kernel32.GetCurrentThreadId()
-    attached = bool(front and front != me and _user32.AttachThreadInput(me, front, 1))
-    try:
-        return bool(_user32.SetForegroundWindow(prev))
-    finally:
-        if attached:
-            _user32.AttachThreadInput(me, front, 0)
-
-
 def minimize_new_windows(
     before: set[int],
-    prev: int,
     seconds: float = 120.0,
     interval: float = 0.25,
     tries: int = 3,
-    windows: Callable[[], set[int]] = lambda: mumu_windows(include_minimized=True),
-    is_minimized: Callable[[int], bool] = _is_minimized,
+    windows: Callable[[], set[int]] = mumu_windows,
     minimize: Callable[[int], object] = _minimize_no_activate,
-    foreground: Callable[[], int] = _foreground,
-    refocus: Callable[[int], object] = _give_focus_back,
     sleep: Callable[[float], object] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> int:
-    """For ``seconds``, keep the MuMu windows a launch opened out of the way: minimize each
-    one not in ``before`` without activating it, and while one of them holds the focus
-    (a minimized window still can, and takes the keys), give it back to ``prev``, the
-    window that was active before the launch. Each window gets ``tries`` of each at most,
-    so the owner bringing MuMu up by hand wins. Windows open before the launch are never
-    touched. Returns how many minimizes and refocuses it sent."""
-    minimized: dict[int, int] = {}
-    refocused: dict[int, int] = {}
+    """For ``seconds``, minimize without activating every MuMu window that was not up in
+    ``before``. A window MuMu brings back up is minimized again, ``tries`` times in all, so
+    the owner restoring it by hand wins. Windows open before the launch are never touched.
+    Returns how many minimizes it sent."""
+    done: dict[int, int] = {}
     sent = 0
     end = clock() + seconds
     while clock() < end:
         try:
-            new = windows() - before
-            for hwnd in new:
-                if not is_minimized(hwnd) and minimized.get(hwnd, 0) < tries:
-                    minimized[hwnd] = minimized.get(hwnd, 0) + 1
-                    minimize(hwnd)
-                    sent += 1
-            front = foreground()
-            if prev and front in new and refocused.get(front, 0) < tries:
-                refocused[front] = refocused.get(front, 0) + 1
-                refocus(prev)
+            up = windows()
+        except Exception:  # a scan that fails is retried on the next pass
+            up = set()
+        for hwnd in up - before:
+            if done.get(hwnd, 0) < tries:
+                done[hwnd] = done.get(hwnd, 0) + 1
+                minimize(hwnd)
                 sent += 1
-        except Exception:  # a failed scan or call is retried on the next pass
-            pass
         sleep(interval)
     return sent
 
@@ -415,9 +369,9 @@ def _mumu_windows_before() -> set[int]:
     return mumu_windows(include_minimized=True)
 
 
-def _minimize_in_background(before: set[int], prev: int) -> None:
+def _minimize_in_background(before: set[int]) -> None:
     threading.Thread(
-        target=minimize_new_windows, args=(before, prev), name="mumu-minimize", daemon=True
+        target=minimize_new_windows, args=(before,), name="mumu-minimize", daemon=True
     ).start()
 
 
@@ -427,18 +381,17 @@ def open_mumu(
     popen: Callable[..., subprocess.Popen] = subprocess.Popen,
     log: Callable[[str], None] = print,
     windows: Callable[[], set[int]] = _mumu_windows_before,
-    foreground: Callable[[], int] = _foreground,
-    keep_down: Callable[[set[int], int], object] = _minimize_in_background,
+    keep_down: Callable[[set[int]], object] = _minimize_in_background,
 ) -> int | None:
     """``mumu-cli control -v <index> launch``, started like open_player(): detached, no
-    console window, no handles of ours. Then the windows the launch opens are minimized and
-    the focus goes back to the window that had it (``keep_down``, a background thread);
-    the windows already up are read first so they are left alone. Returns the PID of mumu-cli, not of the emulator,
+    console window, no handles of ours. Then the windows the launch opens are minimized
+    without taking focus (``keep_down``, a background thread); the windows already up are
+    read first so they are left alone. Returns the PID of mumu-cli, not of the emulator,
     or None (and logs why) when it could not start."""
     try:
-        before, prev = windows(), foreground()
+        before = windows()
     except Exception:  # the launch must not depend on the window scan
-        before, prev = set(), 0
+        before = set()
     try:
         proc = popen(
             [str(cli), "control", "-v", str(int(index)), "launch"],
@@ -451,5 +404,5 @@ def open_mumu(
     except (OSError, ValueError) as exc:
         log(f"open MuMu {index}: failed: {exc}")
         return None
-    keep_down(before, prev)
+    keep_down(before)
     return proc.pid
