@@ -185,10 +185,13 @@ describe("Settings > Data", () => {
     expect(screen.getByText("These cannot be undone.")).toBeInTheDocument();
     // The old heading, its list and its per-row folder line are gone.
     expect(screen.queryByText("Delete one instance’s data")).not.toBeInTheDocument();
-    expect(screen.queryByText("instances/Pie64")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Data" })).queryByText("instances/Pie64"),
+    ).not.toBeInTheDocument();
 
     const zone = screen.getByText("Danger zone").closest("div") as HTMLElement;
-    expect(zone).toHaveClass("border-bad");
+    // A region split by hairlines on the long page, not a bordered card.
+    expect(zone).not.toHaveClass("rounded-[10px]");
     // Remove then Delete data per instance, in settings order, and Reset last.
     expect(
       within(zone)
@@ -209,10 +212,10 @@ describe("Settings > Data", () => {
     ).toHaveLength(2);
     expect(screen.getByText("Instances and their data folders stay.")).toBeInTheDocument();
 
-    // Every one of them is the danger button, not an accent link in a red box.
+    // Every one of them is a text action in the bad colour, not a filled block.
     for (const label of ["Remove", "Delete data", "Reset"]) {
       for (const button of screen.getAllByRole("button", { name: label })) {
-        expect(button).toHaveClass("bg-bad");
+        expect(button).toHaveClass("text-bad");
       }
     }
   });

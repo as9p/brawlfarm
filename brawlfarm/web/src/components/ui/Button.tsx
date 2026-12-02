@@ -3,7 +3,7 @@
 import type { MouseEvent, ReactNode } from "react";
 
 export interface ButtonProps {
-  variant?: "primary" | "secondary" | "quiet" | "danger";
+  variant?: "primary" | "secondary" | "quiet" | "danger" | "danger-text";
   size?: "sm" | "md";
   disabled?: boolean;
   disabledReason?: string;
@@ -22,6 +22,9 @@ const VARIANTS: Record<NonNullable<ButtonProps["variant"]>, string> = {
   secondary: "border border-line bg-panel-2 text-text hover:border-accent",
   quiet: "text-accent hover:underline",
   danger: "bg-bad text-text hover:brightness-110",
+  /** The quiet text action in the bad colour, for a destructive action in a row of
+   * settings, where a filled block would outshout everything around it. */
+  "danger-text": "text-bad hover:underline",
 };
 
 const SIZES: Record<NonNullable<ButtonProps["size"]>, string> = {

@@ -214,12 +214,13 @@ describe("App", () => {
     });
   });
 
-  it("sends /settings to the first section and keeps Settings marked across them", async () => {
+  it("opens /settings as one long page and keeps Settings marked", async () => {
     stubApi();
     window.history.pushState({}, "", "/settings");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Instances" })).toBeInTheDocument();
-    expect(window.location.pathname).toBe("/settings/instances");
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Instances" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/settings");
     // Every section is one page as far as the rail is concerned.
     for (const link of screen.getAllByRole("link", { name: "Settings" })) {
       expect(link).toHaveAttribute("aria-current", "page");

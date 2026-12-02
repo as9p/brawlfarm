@@ -21,7 +21,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
-import { SettingRow } from "./SettingRow";
+import { SettingGrid, SettingRow } from "./SettingRow";
 import {
   type SettingsPatch,
   fieldError,
@@ -116,67 +116,66 @@ export function Connection({ settingsPatch }: { settingsPatch: SettingsPatch }) 
     <div>
       {failure !== null && <ErrorBlock error={failure} />}
 
-      <SettingRow
-        title="ADB path"
-        description="brawlfarm needs HD-Adb.exe from the BlueStacks folder."
-        error={fieldError(fieldErrors, "connection.adb_path")}
-        layout="stacked"
-      >
-        <div className="space-y-2" onBlur={adbPath.onBlur}>
-          <Field
-            label="ADB path"
-            id="connection-adb-path"
-            value={adbPath.value}
-            onChange={adbPath.onChange}
-            width="full"
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            {scanning && (
-              <>
-                <Chip tone="idle">Scanning…</Chip>
-                <span className="text-[12px] text-muted">Asking adb for devices</span>
-              </>
-            )}
-            {!scanning && scan !== null && (
-              <Chip tone={scan.adb_found ? "ok" : "bad"}>
-                {scan.adb_found ? "Found" : "Not found"}
-              </Chip>
-            )}
-            <Link
-              to="/setup"
-              className={buttonClass("secondary", "md")}
-            >
-              Run setup again
-            </Link>
+      {/* One row of three cells, label beside control in each: the two values, then what
+          brawlfarm made of them and the two things to do about it. */}
+      <SettingGrid>
+        <SettingRow
+          title="ADB path"
+          description="brawlfarm needs HD-Adb.exe from the BlueStacks folder."
+          error={fieldError(fieldErrors, "connection.adb_path")}
+        >
+          <div onBlur={adbPath.onBlur}>
+            <Field
+              label="ADB path"
+              id="connection-adb-path"
+              value={adbPath.value}
+              onChange={adbPath.onChange}
+              width="full"
+            />
           </div>
-          {!scanning && scan !== null && !scan.adb_found && (
-            <p className="text-[12px] text-muted">
-              Install BlueStacks, or type the path to HD-Adb.exe above.
-            </p>
-          )}
-        </div>
-      </SettingRow>
+        </SettingRow>
 
-      <SettingRow
-        title="Brawl Stars API token"
-        description={TOKEN_LINE}
-        error={fieldError(fieldErrors, "connection.brawl_api_token")}
-      >
-        <div onBlur={token.onBlur}>
-          <Field
-            label="Brawl Stars API token"
-            id="connection-token"
-            value={token.value}
-            onChange={token.onChange}
-            type="password"
-            width="full"
-            spellCheck={false}
-            autoComplete="off"
-          />
-          <div className="mt-2 space-y-1">
+        <SettingRow
+          title="API token"
+          description={TOKEN_LINE}
+          error={fieldError(fieldErrors, "connection.brawl_api_token")}
+        >
+          <div onBlur={token.onBlur}>
+            <Field
+              label="Brawl Stars API token"
+              id="connection-token"
+              value={token.value}
+              onChange={token.onChange}
+              type="password"
+              width="full"
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </div>
+        </SettingRow>
+
+        <SettingRow
+          title="Status"
+          description="What one adb scan found. Check connection uses the saved token and player tag."
+        >
+          <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
+              {scanning && (
+                <>
+                  <Chip tone="idle">Scanning…</Chip>
+                  <span className="text-[12px] text-muted">Asking adb for devices</span>
+                </>
+              )}
+              {!scanning && scan !== null && (
+                <Chip tone={scan.adb_found ? "ok" : "bad"}>
+                  {scan.adb_found ? "Found" : "Not found"}
+                </Chip>
+              )}
+              {checking && <Chip tone="idle">Checking…</Chip>}
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
               <Button
-                variant="secondary"
+                variant="quiet"
                 size="sm"
                 disabled={unsaved}
                 disabledReason="Save first"
@@ -184,9 +183,16 @@ export function Connection({ settingsPatch }: { settingsPatch: SettingsPatch }) 
               >
                 Check connection
               </Button>
-              {checking && <Chip tone="idle">Checking…</Chip>}
+              <Link to="/setup" className={buttonClass("quiet", "sm")}>
+                Run setup again
+              </Link>
             </div>
-            <p className="text-[12px] text-muted">Uses the saved token and player tag.</p>
+            <p className="sr-only">Uses the saved token and player tag.</p>
+            {!scanning && scan !== null && !scan.adb_found && (
+              <p className="text-[12px] text-muted">
+                Install BlueStacks, or type the path to HD-Adb.exe above.
+              </p>
+            )}
             {!checking && check !== null && (
               <ConnectionStrip
                 status={check.status}
@@ -194,8 +200,8 @@ export function Connection({ settingsPatch }: { settingsPatch: SettingsPatch }) 
               />
             )}
           </div>
-        </div>
-      </SettingRow>
+        </SettingRow>
+      </SettingGrid>
     </div>
   );
 }

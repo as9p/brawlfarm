@@ -1,7 +1,7 @@
 /** Settings > Behavior: six plain switches, the schedule new instances start with, seven
  * more behind Advanced that also say what off costs and whether they have been moved off
  * their default, and every one of them writing its own field. */
-import { renderHook, screen, waitFor } from "@testing-library/react";
+import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -122,7 +122,7 @@ describe("Settings > Behavior", () => {
     expect(screen.getByText("Advanced")).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Fast input" })).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    await userEvent.click(within(screen.getByRole("region", { name: "Behavior" })).getByRole("button", { name: "Show" }));
     expect(screen.getAllByRole("switch")).toHaveLength(14);
     for (const [name, help, off] of [
       [
@@ -178,7 +178,7 @@ describe("Settings > Behavior", () => {
     expect(
       await screen.findByRole("switch", { name: "Prefer brawlers that win" }),
     ).toBeInTheDocument();
-    const show = screen.getByRole("button", { name: "Show" });
+    const show = within(screen.getByRole("region", { name: "Behavior" })).getByRole("button", { name: "Show" });
     expect(show).toHaveAttribute("aria-expanded", "false");
     expect(show).toHaveAttribute("aria-controls", "settings-advanced");
 
@@ -189,7 +189,7 @@ describe("Settings > Behavior", () => {
     expect(document.getElementById("settings-advanced")).not.toBeNull();
 
     await userEvent.click(hide);
-    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    await userEvent.click(within(screen.getByRole("region", { name: "Behavior" })).getByRole("button", { name: "Show" }));
     expect(calls.filter((call) => call.url === "/api/settings/defaults")).toHaveLength(1);
   });
 
@@ -202,7 +202,7 @@ describe("Settings > Behavior", () => {
     expect(
       await screen.findByRole("switch", { name: "Prefer brawlers that win" }),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    await userEvent.click(within(screen.getByRole("region", { name: "Behavior" })).getByRole("button", { name: "Show" }));
     await waitFor(() => {
       expect(screen.getAllByText("Changed")).toHaveLength(1);
     });
@@ -239,7 +239,7 @@ describe("Settings > Behavior", () => {
     expect(
       await screen.findByRole("switch", { name: "Prefer brawlers that win" }),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    await userEvent.click(within(screen.getByRole("region", { name: "Behavior" })).getByRole("button", { name: "Show" }));
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
     });
@@ -256,7 +256,7 @@ describe("Settings > Behavior", () => {
     expect(
       await screen.findByRole("switch", { name: "Prefer brawlers that win" }),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    await userEvent.click(within(screen.getByRole("region", { name: "Behavior" })).getByRole("button", { name: "Show" }));
     expect(screen.getByRole("switch", { name: "Faster taps" })).toBeInTheDocument();
     await waitFor(() => {
       expect(calls.some((call) => call.url === "/api/settings/defaults")).toBe(true);
