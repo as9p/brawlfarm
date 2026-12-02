@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Instance } from "./Instance";
+import { Instance, sessionLine } from "./Instance";
 import { resetToasts, useToasts } from "../lib/toast";
 import { closeEvents, setEventSourceFactory } from "../live/useEvents";
 import { makeInstance, makePlan, makeSchedule } from "../test/fixtures";
@@ -277,5 +277,22 @@ describe("Instance", () => {
     });
     expect(calls.map((call) => call.url)).toContain("/api/instances/Pie64/restart");
     expect(toasts()).toHaveLength(1);
+  });
+});
+
+describe("sessionLine", () => {
+  it("names the trophies, so a fresh session does not read as a bare zero", () => {
+    const fresh = makeInstance({
+      games_played: 0,
+      session: {
+        minutes_elapsed: 2,
+        start_trophies: null,
+        last_trophies: null,
+        disconnect_count: 0,
+        recovery_attempts: 0,
+        session: "session-20260911-190540.jsonl",
+      },
+    });
+    expect(sessionLine([fresh])).toBe("This session: 0 games, 0 trophies, 2 min");
   });
 });
