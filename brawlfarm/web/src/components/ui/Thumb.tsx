@@ -42,10 +42,13 @@ export interface ThumbProps {
   onBusyChange?: (busy: boolean) => void;
   /** Stamp the corner of the frame with its age and the time it was taken. */
   showClock?: boolean;
+  /** No border and no radius, for a frame that runs edge to edge between hairlines. */
+  bare?: boolean;
 }
 
 export function Thumb({
   name,
+  bare = false,
   refreshMs,
   dimmed = false,
   caption,
@@ -173,7 +176,9 @@ export function Thumb({
   const takenAtClock = takenAtIso === null ? undefined : clock(takenAtIso);
 
   return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-[6px] border border-line bg-panel-2">
+    <div
+      className={`relative aspect-video w-full overflow-hidden bg-panel-2 ${bare ? "" : "rounded-[6px] border border-line"}`}
+    >
       {url !== null && (
         <img
           src={url}

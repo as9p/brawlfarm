@@ -167,7 +167,7 @@ export function Schedule({ name }: { name: string }) {
   const runnable = typed && parsed >= MIN_HOURS && parsed <= MAX_HOURS;
 
   return (
-    <section className="flex flex-col gap-3 rounded-[10px] border border-line bg-panel p-3">
+    <section className="flex flex-col gap-3 p-4">
       <div className="flex items-center gap-2">
         <h2 className="text-[13px] font-semibold">Schedule</h2>
         <div className="ml-auto">

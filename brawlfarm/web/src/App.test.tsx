@@ -8,7 +8,15 @@ import { closeAlertsDrawer } from "./lib/alertsDrawer";
 import { closeEvents, setEventSourceFactory } from "./live/useEvents";
 import { resetToasts } from "./lib/toast";
 import { jpegResponse, jsonResponse, stubFetch } from "./test/http";
-import { makeAlert, makeConnection, makeInstance, makeSettings, makeStats } from "./test/fixtures";
+import {
+  makeAlert,
+  makeConnection,
+  makeInstance,
+  makePlan,
+  makeSchedule,
+  makeSettings,
+  makeStats,
+} from "./test/fixtures";
 
 class FakeEventSource {
   static last: FakeEventSource | null = null;
@@ -61,6 +69,11 @@ function stubApi(theme: "system" | "dark" | "light" = "system"): { calls: { url:
     }
     if (url === "/api/connection/check") return jsonResponse(makeConnection());
     if (url.startsWith("/api/stats")) return jsonResponse(makeStats());
+    // Home is the instance view for a farm of one, which reads its feed, plan and
+    // schedule as it mounts.
+    if (/^\/api\/instances\/[^/]+\/feed/.test(url)) return jsonResponse({ session: null, records: [] });
+    if (/^\/api\/instances\/[^/]+\/plan$/.test(url)) return jsonResponse(makePlan());
+    if (/^\/api\/instances\/[^/]+\/schedule$/.test(url)) return jsonResponse(makeSchedule());
     throw new Error(`unstubbed request: ${url}`);
   });
 }
@@ -85,7 +98,7 @@ function resetTheme(): void {
 }
 
 describe("App", () => {
-  it("mounts the shell and the Fleet route", async () => {
+  it("mounts the shell, and at home the only instance's own page", async () => {
     stubApi();
     render(<App />);
     expect(screen.getByText("brawlfarm")).toBeInTheDocument();
@@ -99,7 +112,7 @@ describe("App", () => {
         "page",
       );
     }
-    expect(await screen.findByRole("link", { name: "Open Pie64" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: makeInstance().name })).toBeInTheDocument();
   });
 
   it("gives the page one h1 and leaves the shell without one", async () => {
@@ -108,9 +121,9 @@ describe("App", () => {
     // only h1 on screen.
     stubApi();
     render(<App />);
-    expect(await screen.findByRole("link", { name: "Open Pie64" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: makeInstance().name })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
-      "Fleet",
+      makeInstance().name,
     ]);
   });
 
@@ -143,7 +156,7 @@ describe("App", () => {
   it("puts a skip link first and points it at the main region", async () => {
     stubApi();
     render(<App />);
-    expect(await screen.findByRole("link", { name: "Open Pie64" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: makeInstance().name })).toBeInTheDocument();
     const skip = screen.getByRole("link", { name: "Skip to content" });
     // First in the DOM is first in the tab order, which is the only thing that makes a
     // skip link worth having.

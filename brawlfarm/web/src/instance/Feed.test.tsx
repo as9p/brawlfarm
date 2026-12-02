@@ -1,10 +1,10 @@
 /** This session's narration: what it loads per chip, what it appends from the stream, and
  * what Follow does when the reader scrolls back to read. */
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Feed, appendRecord } from "./Feed";
+import { FEED_PAGE, Feed, appendRecord } from "./Feed";
 import { createQueryClient, queryKeys } from "../api/queries";
 import type { FeedResponse } from "../api/types";
 import { makeFeedRecord } from "../test/fixtures";
@@ -66,7 +66,7 @@ describe("Feed", () => {
         ? [makeFeedRecord({ seq: 9, event: "crash", category: "errors", fields: { err: "boom" } })]
         : [makeFeedRecord({ seq: 1 })],
     );
-    renderWithProviders(<Feed name="Pie64" session={SESSION} />);
+    renderWithProviders(<Feed names={["Pie64"]} />);
     expect(await screen.findByText("Playing")).toBeInTheDocument();
     const first = lastFeedQuery(calls);
     expect([first.get("kind"), first.get("limit")]).toEqual(["all", "200"]);
@@ -76,32 +76,43 @@ describe("Feed", () => {
     expect([second.get("kind"), second.get("limit")]).toEqual(["errors", "200"]);
   });
 
-  it("says the feed is loading without drawing a second box around it", async () => {
+  it("says the feed is loading without drawing a box around it", async () => {
     stubFetch(() => new Promise<Response>(() => {}));
-    const { container } = renderWithProviders(<Feed name="Pie64" session={SESSION} />);
+    const { container } = renderWithProviders(<Feed names={["Pie64"]} />);
     const panel = await screen.findByRole("status", { name: "Loading the feed" });
     expect(panel).toHaveAttribute("aria-busy", "true");
-    // The filter row stays up while the first page loads, so the skeleton sits inside
-    // the panel rather than replacing it: the section is the only box on screen.
+    // The filter row stays up while the first page loads, and the feed sits between
+    // hairlines edge to edge, so no bordered box is drawn at all.
     const boxes = [...container.querySelectorAll("*")].filter((el) =>
       el.className.toString().includes("rounded-[10px]"),
     );
-    expect(boxes).toHaveLength(1);
+    expect(boxes).toHaveLength(0);
   });
 
-  it("shows the filter's own empty copy", async () => {
+  it("shows the filter's own empty copy, and Show all goes back to every line", async () => {
+    stubFeed((kind) => (kind === "all" ? [makeFeedRecord({ seq: 1 })] : []));
+    renderWithProviders(<Feed names={["Rvc64"]} />);
+    expect(await screen.findByText("Playing")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Interrupts" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Errors" }));
+    expect(await screen.findByText("No errors this session.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(await screen.findByText("Playing")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
+  });
+
+  it("says when there is nothing at all, with no Show all to offer", async () => {
     stubFeed(() => []);
-    renderWithProviders(<Feed name="Pie64" session={SESSION} />);
+    renderWithProviders(<Feed names={["Rvc64"]} />);
     expect(
       await screen.findByText("No lines yet. The feed fills as the instance plays."),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Interrupts" }));
-    expect(await screen.findByText("No interrupts this session.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show all" })).not.toBeInTheDocument();
   });
 
   it("appends a live line once, however many times it arrives", async () => {
     stubFeed(() => [makeFeedRecord({ seq: 1 })]);
-    renderWithProviders(<Feed name="Pie64" session={SESSION} />);
+    renderWithProviders(<Feed names={["Pie64"]} />);
     await screen.findByText("Playing");
     const line = makeFeedRecord({
       seq: 2,
@@ -132,13 +143,13 @@ describe("Feed", () => {
         fields: { step: "launch", label: "Brawl Stars opened", status: "ok" },
       }),
     ]);
-    renderWithProviders(<Feed name="Pie64" session={SESSION} />);
+    renderWithProviders(<Feed names={["Pie64"]} />);
     expect(await screen.findAllByText("Brawl Stars opened")).toHaveLength(1);
   });
 
   it("ignores a line from another instance", async () => {
     stubFeed(() => [makeFeedRecord({ seq: 1 })]);
-    renderWithProviders(<Feed name="Pie64" session={SESSION} />);
+    renderWithProviders(<Feed names={["Pie64"]} />);
     await screen.findByText("Playing");
     act(() => {
       for (const handler of [...handlers]) {
@@ -159,27 +170,27 @@ describe("Feed", () => {
   // assertion could see it.
   it("leaves a chip nobody has opened to fetch its own history", async () => {
     const calls = stubFeed((kind) =>
-      kind === "interrupts"
-        ? [makeFeedRecord({ seq: 2, event: "popup_close", category: "interrupts", fields: {} })]
+      kind === "errors"
+        ? [makeFeedRecord({ seq: 2, event: "crash", category: "errors", fields: { err: "boom" } })]
         : [makeFeedRecord({ seq: 1 })],
     );
     const client = createQueryClient();
-    renderWithProviders(<Feed name="Pie64" session={SESSION} />, { client });
+    renderWithProviders(<Feed names={["Pie64"]} />, { client });
     await screen.findByText("Playing");
-    emit(makeFeedRecord({ seq: 2, event: "popup_close", category: "interrupts", fields: {} }));
-    // All has loaded, so it takes the line; Interrupts has not, so it is not seeded.
-    expect(await screen.findByText("Popup closed")).toBeInTheDocument();
-    expect(client.getQueryData(queryKeys.feed("Pie64", "interrupts"))).toBeUndefined();
+    emit(makeFeedRecord({ seq: 2, event: "crash", category: "errors", fields: { err: "boom" } }));
+    // All has loaded, so it takes the line; Errors has not, so it is not seeded.
+    expect(await screen.findByText("Crash: boom")).toBeInTheDocument();
+    expect(client.getQueryData(queryKeys.feed("Pie64", "errors"))).toBeUndefined();
 
-    await userEvent.click(screen.getByRole("radio", { name: "Interrupts" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Errors" }));
     // What fills the chip is its own history, in one request. A seeded entry would have
     // counted as fresh and never asked, leaving the matches line on screen.
     await waitFor(() => {
       expect(screen.queryByText("Playing")).not.toBeInTheDocument();
     });
-    expect(screen.getByText("Popup closed")).toBeInTheDocument();
+    expect(screen.getByText("Crash: boom")).toBeInTheDocument();
     const asked = calls.filter(
-      (call) => call.url.startsWith(FEED) && query(call.url).get("kind") === "interrupts",
+      (call) => call.url.startsWith(FEED) && query(call.url).get("kind") === "errors",
     );
     expect(asked).toHaveLength(1);
     client.clear(); // the app's gcTime would leave this client's timers behind
@@ -187,7 +198,7 @@ describe("Feed", () => {
 
   it("announces the lines it adds and nothing else", async () => {
     stubFeed(() => [makeFeedRecord({ seq: 1 })]);
-    renderWithProviders(<Feed name="Pie64" session={SESSION} />);
+    renderWithProviders(<Feed names={["Pie64"]} />);
     await screen.findByText("Playing");
     const list = screen.getByTestId("feed-list");
     expect(list).toHaveAttribute("role", "log");
@@ -201,7 +212,7 @@ describe("Feed", () => {
       makeFeedRecord({ seq: 1, event: "popup_close", category: "interrupts", fields: {} }),
       makeFeedRecord({ seq: 2, event: "crash", category: "errors", fields: {} }),
     ]);
-    renderWithProviders(<Feed name="Pie64" session={SESSION} />);
+    renderWithProviders(<Feed names={["Pie64"]} />);
     expect(await screen.findByText("Interrupt")).toBeInTheDocument();
     expect(screen.getByText("Error")).toBeInTheDocument();
     expect(screen.getAllByText("19:05:40")[0]).toHaveAttribute("title", "Sep 11, 19:05");
@@ -217,53 +228,35 @@ describe("Feed", () => {
     expect(feed.records.at(-1)?.seq).toBe(520);
   });
 
-  it("turns Follow off when the reader scrolls up, and back on scrolls to the bottom", async () => {
-    stubFeed(() => [makeFeedRecord({ seq: 1 })]);
-    renderWithProviders(<Feed name="Pie64" session={SESSION} />);
-    await screen.findByText("Playing");
-    const list = screen.getByTestId("feed-list");
-    Object.defineProperty(list, "scrollHeight", { value: 400, configurable: true });
-    Object.defineProperty(list, "clientHeight", { value: 200, configurable: true });
-    const follow = screen.getByRole("switch", { name: "Follow" });
-    expect(follow).toHaveAttribute("aria-checked", "true");
+});
 
-    list.scrollTop = 190; // 400 - 190 - 200 = 10 px from the bottom: still following
-    fireEvent.scroll(list);
-    expect(follow).toHaveAttribute("aria-checked", "true");
-
-    list.scrollTop = 100; // 100 px from the bottom, past the 40 px slack
-    fireEvent.scroll(list);
-    expect(follow).toHaveAttribute("aria-checked", "false");
-
-    await userEvent.click(follow);
-    expect(follow).toHaveAttribute("aria-checked", "true");
-    expect(list.scrollTop).toBe(400);
-  });
-
-  it("offers a way back to the newest line once the reader has scrolled up", async () => {
-    stubFeed(() => [makeFeedRecord({ seq: 1 })]);
-    renderWithProviders(<Feed name="Pie64" session={SESSION} />);
-    await screen.findByText("Playing");
-    const list = screen.getByTestId("feed-list");
-    Object.defineProperty(list, "scrollHeight", { value: 400, configurable: true });
-    Object.defineProperty(list, "clientHeight", { value: 200, configurable: true });
-    // Nothing to jump to while the list is already following the newest line.
-    expect(screen.queryByRole("button", { name: "Jump to latest" })).not.toBeInTheDocument();
-
-    list.scrollTop = 100;
-    fireEvent.scroll(list);
-    await userEvent.click(screen.getByRole("button", { name: "Jump to latest" }));
-    expect(screen.getByRole("switch", { name: "Follow" })).toHaveAttribute("aria-checked", "true");
-    expect(list.scrollTop).toBe(400);
-    expect(screen.queryByRole("button", { name: "Jump to latest" })).not.toBeInTheDocument();
-  });
-
-  it("explains what turns Follow off", async () => {
-    stubFeed(() => [makeFeedRecord({ seq: 1 })]);
-    renderWithProviders(<Feed name="Pie64" session={SESSION} />);
-    await screen.findByText("Playing");
-    expect(screen.getByRole("switch", { name: "Follow" })).toHaveAccessibleDescription(
-      "Scrolling up turns this off.",
+describe("Feed paging", () => {
+  it("shows the newest 14 lines first, then Show older adds the next page", async () => {
+    stubFeed(() =>
+      Array.from({ length: 30 }, (_, i) =>
+        makeFeedRecord({ seq: i + 1, ts: `2026-09-11T19:${String(10 + i).padStart(2, "0")}:00` }),
+      ),
     );
+    renderWithProviders(<Feed names={["Rvc64"]} />);
+    await screen.findAllByText("Playing");
+    const list = screen.getByTestId("feed-list");
+    expect(within(list).getAllByText("Playing")).toHaveLength(FEED_PAGE);
+    // Newest first: the last stamp in the file heads the list.
+    expect(within(list).getAllByText(/^19:\d\d:00$/)[0]).toHaveTextContent("19:39:00");
+    expect(screen.getByText("14 of 30")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show older" }));
+    expect(within(list).getAllByText("Playing")).toHaveLength(28);
+    expect(screen.getByText("28 of 30")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show older" }));
+    expect(within(list).getAllByText("Playing")).toHaveLength(30);
+    expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
+  });
+
+  it("grows the page instead of scrolling inside a box of its own", async () => {
+    stubFeed(() => [makeFeedRecord({ seq: 1 })]);
+    renderWithProviders(<Feed names={["Rvc64"]} />);
+    await screen.findByText("Playing");
+    expect(screen.getByTestId("feed-list").className).not.toContain("overflow-y-auto");
+    expect(screen.queryByRole("switch", { name: "Follow" })).not.toBeInTheDocument();
   });
 });

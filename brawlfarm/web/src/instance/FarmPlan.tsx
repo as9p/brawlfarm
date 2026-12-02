@@ -265,7 +265,7 @@ export function FarmPlan({ name }: { name: string }) {
   const shown = rosterCapped ? matches.slice(0, ROSTER_CAP) : matches;
 
   return (
-    <section className="flex flex-col gap-3 rounded-[10px] border border-line bg-panel p-3">
+    <section className="flex flex-col gap-3 p-4">
       <div className="flex items-baseline gap-2">
         <h2 className="text-[13px] font-semibold">Farm plan</h2>
         {savedAt === null ? null : (

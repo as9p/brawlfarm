@@ -15,6 +15,9 @@ import { AlertsDrawer } from "./AlertsDrawer";
 import { ConnectionLine } from "./ConnectionLine";
 import { Rail, TabBar } from "./Rail";
 
+/** First path segments whose pages run edge to edge: "" is home. */
+const FLUSH_SECTIONS: ReadonlySet<string> = new Set(["", "instances"]);
+
 export interface ShellProps {
   children: ReactNode;
 }
@@ -37,7 +40,13 @@ export function Shell({ children }: ShellProps) {
           <ConnectionLine />
           {/* tabIndex -1 so the skip link moves focus here and not only the scroll
               position. */}
-          <main id="main-content" tabIndex={-1} className="min-w-0 p-4">
+          {/* Home and the instance pages lay their regions edge to edge on hairlines, so
+              they take the main region unpadded. */}
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className={`min-w-0 ${FLUSH_SECTIONS.has(section) ? "" : "p-4"}`}
+          >
             {/* Keyed by the section, so moving between sections plays the arrival once
                 and moving inside one (a settings tab, another instance) does not. */}
             <div key={section} className="page-in">
