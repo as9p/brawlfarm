@@ -13,8 +13,7 @@ import { jsonResponse, stubFetch } from "../test/http";
 import { makeAlert } from "../test/fixtures";
 import { renderWithProviders } from "../test/renderWithProviders";
 
-const EMPTY_SENTENCE =
-  "No alerts. Offline instances, crashes and wrong-mode recoveries show up here.";
+const EMPTY_SENTENCE = "No alerts.";
 
 function toastMessages(): string[] {
   return renderHook(() => useToasts()).result.current.map(

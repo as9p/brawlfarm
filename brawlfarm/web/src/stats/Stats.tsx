@@ -28,6 +28,7 @@ import { queryKeys } from "../api/queries";
 import { getStats, statsCsvHref } from "../api/stats";
 import type { StatsRange } from "../api/types";
 import { useInstances } from "../api/useInstances";
+import { Button } from "../components/ui/Button";
 import { ErrorBlock } from "../components/ui/ErrorBlock";
 import { toast } from "../lib/toast";
 
@@ -203,6 +204,15 @@ export function Stats() {
       <div className="px-4 pt-3 empty:hidden">{strip}</div>
       {stats.data === undefined ? (
         <Skeleton />
+      ) : stats.data.summary.games === 0 && (range !== "all" || scope.length > 0) ? (
+        // A narrowed view that came back empty says so and offers the widest one, rather
+        // than claiming the farm has never played.
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px] text-muted">
+          <p>No games in this range.</p>
+          <Button size="sm" onClick={() => write({ range: "all", instances: configured })}>
+            Show all time
+          </Button>
+        </div>
       ) : stats.data.summary.games === 0 ? (
         <p className="px-4 py-3 text-[13px] text-muted">Stats appear after the first match.</p>
       ) : (

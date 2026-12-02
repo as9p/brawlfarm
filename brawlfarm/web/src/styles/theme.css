@@ -30,7 +30,7 @@
   --text: #E7EAF0; --muted: #8A94A6; --accent: #E0B84B; --accent-ink: #0C0F14;
   --ok: #58B77E; --warn: #E08A3C; --bad: #E06565; --idle: #6B7484;
   --series-1: #3987E5; --series-2: #D95926; --series-3: #199E70;
-  --scrim: rgb(0 0 0 / 0.45);
+  --scrim: rgb(0 0 0 / 0.5);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
@@ -144,6 +144,12 @@
     font-family: var(--font-sans);
     font-size: 13px;
     -webkit-font-smoothing: antialiased;
+  }
+  /* Selected text takes the accent with its own ink, so a selection reads clearly on both
+     grounds rather than leaning on the browser's default blue. */
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-ink);
   }
   /* The one focus rule. The per-component focus-visible classes only restate it, so the
      ring survives any ancestor or component that sets outline-none. */

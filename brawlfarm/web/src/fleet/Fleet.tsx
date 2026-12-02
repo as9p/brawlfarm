@@ -68,7 +68,7 @@ export function Fleet() {
   if (instances !== undefined && instances.length === 0) {
     return (
       <section className="max-w-[560px] p-4">
-        <h1 className="text-[28px] font-semibold tracking-tight">{NO_INSTANCES_YET}</h1>
+        <h1 className="text-[17px] font-semibold">{NO_INSTANCES_YET}</h1>
         <p className="mt-2 text-[13px] text-muted">
           Open setup to find your BlueStacks instances.
         </p>

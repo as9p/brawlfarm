@@ -297,10 +297,37 @@ describe("Stats", () => {
         recent: [],
       }),
     });
-    mount();
+    mount("/stats?range=all");
     expect(await screen.findByText("Stats appear after the first match.")).toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: "Range" })).toBeInTheDocument();
     expect(screen.queryByTestId("metrics-row")).toBeNull();
+  });
+
+  it("says a narrowed view is empty and offers all time across every instance", async () => {
+    const calls = server({
+      stats: makeStats({
+        summary: {
+          games: 0,
+          trophies: 0,
+          trophies_per_hour: null,
+          avg_placement: null,
+          win_rate: null,
+          hours_farmed: 0,
+          trophies_by_placement: [],
+        },
+        series: [],
+        brawlers: [],
+        placements: [],
+        recent: [],
+      }),
+    });
+    mount("/stats?range=30d&instances=Pie64");
+    expect(await screen.findByText("No games in this range.")).toBeInTheDocument();
+    expect(screen.queryByText("Stats appear after the first match.")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show all time" }));
+    await waitFor(() => {
+      expect(statsUrls(calls)).toContain("/api/stats?range=all");
+    });
   });
 
   it("shows the failure, not the skeleton, when the instance list cannot load", async () => {

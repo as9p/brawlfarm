@@ -84,12 +84,13 @@ function server(
     calibrationStatus?: number;
     scoresStatus?: number;
     folderStatus?: number;
+    instances?: ReturnType<typeof makeInstance>[];
   } = {},
 ): FetchCall[] {
   return stubFetch((url) => {
     if (url === "/api/instances") {
       return jsonResponse({
-        instances: [
+        instances: options.instances ?? [
           makeInstance({ name: "Pie64_1", adb_port: 5565, state: "stopped" }),
           makeInstance({ name: "Pie64", state: "farming" }),
         ],
@@ -356,5 +357,18 @@ describe("Calibration", () => {
       await screen.findByRole("button", { name: "Open calibration folder" }),
     );
     expect(await screen.findByText("Only on Windows")).toBeInTheDocument();
+  });
+
+  it("says there is no instance yet and links to adding one", async () => {
+    server({ instances: [] });
+    mount();
+    expect(await screen.findByRole("heading", { name: "No instances yet" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Calibration needs an instance to read frames from."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Add instance" })).toHaveAttribute(
+      "href",
+      "/settings/instances",
+    );
   });
 });

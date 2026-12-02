@@ -36,7 +36,9 @@ const POLL_MS = 15000;
 const BLOCK_TONE: Record<BlockState, string> = {
   past: "bg-idle opacity-40 hatch",
   active: "bg-accent",
-  future: "border border-line bg-transparent",
+  // The idle tone rather than the hairline: a line-coloured outline on the panel-2 track
+  // all but vanishes, worst on the light ground.
+  future: "border border-idle bg-transparent",
 };
 // The legend, the blocks and the narrow-window list read from one place, so a swatch and
 // the word beside it can never disagree.

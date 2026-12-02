@@ -53,4 +53,12 @@ describe("ErrorBlock", () => {
     render(<ErrorBlock error={{ weird: true }} />);
     expect(screen.getByText("Request failed")).toBeInTheDocument();
   });
+
+  it("sits in the page with no card chrome, Retry on the same line as the failure", () => {
+    render(<ErrorBlock error={new Error("adb did not answer")} onRetry={() => undefined} />);
+    const block = screen.getByTestId("error-block");
+    expect(block.className).not.toMatch(/border|rounded|bg-/);
+    const line = screen.getByText("adb did not answer").parentElement;
+    expect(line).toContainElement(screen.getByRole("button", { name: "Retry" }));
+  });
 });
