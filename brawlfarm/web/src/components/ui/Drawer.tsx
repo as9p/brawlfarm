@@ -13,6 +13,7 @@
  * While it leaves it is inert and hidden from assistive tech, so nothing can be clicked or
  * read on a panel that is already on its way out.
  */
+import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
 import { Button } from "./Button";
@@ -69,16 +70,20 @@ export function Drawer({ open, onClose, ...content }: DrawerProps) {
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={`absolute right-0 top-0 flex h-full w-[360px] flex-col border-l border-line bg-panel outline-none transition-[translate,opacity] ${timing} ${shown ? "translate-x-0" : "translate-x-full motion-reduce:translate-x-0 motion-reduce:opacity-0"}`}
+        className={`absolute flex flex-col border-line bg-panel outline-none transition-[translate,opacity] ${timing} max-[819px]:inset-x-0 max-[819px]:bottom-0 max-[819px]:max-h-[82vh] max-[819px]:rounded-t-[10px] max-[819px]:border-t max-[819px]:pb-[env(safe-area-inset-bottom)] min-[820px]:top-0 min-[820px]:right-0 min-[820px]:h-full min-[820px]:w-[400px] min-[820px]:border-l ${shown ? "translate-0 opacity-100" : "opacity-0 motion-safe:max-[819px]:translate-y-full motion-safe:min-[820px]:translate-x-full"}`}
       >
-        <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-line px-4">
-          <h2 className="text-[15px] font-semibold tracking-[-0.005em]">{title}</h2>
-          <div className="flex items-center gap-2">
-            {actions}
-            <Button variant="quiet" size="sm" onClick={onClose}>
-              Close
-            </Button>
-          </div>
+        {/* On a phone the panel is a sheet from the bottom edge, with a grab bar on top.
+            Under reduced motion it only fades: the slide classes are motion-safe. */}
+        <header className="relative flex h-[52px] shrink-0 items-center gap-2 border-b border-line pr-3 pl-4">
+          <span
+            aria-hidden="true"
+            className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-line min-[820px]:hidden"
+          />
+          <h2 className="flex-1 text-[15px] font-semibold tracking-[-0.005em]">{title}</h2>
+          {actions}
+          <Button variant="secondary" size="sm" onClick={onClose} aria-label="Close">
+            <X aria-hidden="true" size={14} />
+          </Button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>

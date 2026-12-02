@@ -21,24 +21,26 @@ function describe(error: unknown): { detail: string; lines: string[] } {
 
 export function ErrorBlock({ error, onRetry }: ErrorBlockProps) {
   const { detail, lines } = describe(error);
+  // No card around it: the failure sits in the page body where the content would have
+  // been, one line in the bad tone with Retry beside it.
   return (
-    <div className="rounded-[10px] border border-line bg-panel p-3">
-      <p className="text-[13px] text-bad">{detail}</p>
+    <div data-testid="error-block" className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="text-[13px] text-bad">{detail}</p>
+        {onRetry !== undefined && (
+          <Button variant="quiet" size="sm" onClick={onRetry}>
+            Retry
+          </Button>
+        )}
+      </div>
       {lines.length > 0 && (
-        <ul className="mt-1 space-y-0.5">
+        <ul className="space-y-0.5">
           {lines.map((line) => (
             <li key={line} className="font-mono text-[11px] text-muted">
               {line}
             </li>
           ))}
         </ul>
-      )}
-      {onRetry !== undefined && (
-        <div className="mt-2">
-          <Button variant="secondary" size="sm" onClick={onRetry}>
-            Retry
-          </Button>
-        </div>
       )}
     </div>
   );

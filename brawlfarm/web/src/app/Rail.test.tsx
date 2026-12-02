@@ -5,6 +5,7 @@ import { renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { AlertsDrawer } from "./AlertsDrawer";
 import { ConnectionLine } from "./ConnectionLine";
 import { Rail, TabBar, alertsLabel } from "./Rail";
 import { closeAlertsDrawer, useAlertsDrawerOpen } from "../lib/alertsDrawer";
@@ -184,5 +185,24 @@ describe("ConnectionLine", () => {
     live.connection = "live";
     renderWithProviders(<ConnectionLine />);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+});
+
+describe("Alerts badge and drawer", () => {
+  it("opens the drawer from the badge, closes it on Escape and hands focus back", async () => {
+    stubAlerts(0);
+    renderWithProviders(
+      <>
+        <Rail />
+        <AlertsDrawer />
+      </>,
+    );
+    const badge = screen.getByRole("button", { name: /^Alerts/ });
+    await userEvent.click(badge);
+    const drawer = await screen.findByRole("dialog", { name: "Alerts" });
+    expect(drawer).toContainElement(document.activeElement as HTMLElement);
+    await userEvent.keyboard("{Escape}");
+    expect(alertsDrawerIsOpen()).toBe(false);
+    expect(badge).toHaveFocus();
   });
 });

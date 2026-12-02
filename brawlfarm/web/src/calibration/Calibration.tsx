@@ -12,6 +12,7 @@
  * per-instance queries never fire against a name that is not configured.
  */
 import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
 
 import { AnchorTable } from "./AnchorTable";
 import { FrameOverlay, type OverlayShow } from "./FrameOverlay";
@@ -31,7 +32,7 @@ import {
 import { openCalibrationFolder } from "../api/calibration";
 import type { InstanceState } from "../api/types";
 import { useInstances } from "../api/useInstances";
-import { Button } from "../components/ui/Button";
+import { Button, buttonClass } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { ErrorBlock } from "../components/ui/ErrorBlock";
 import { Segmented } from "../components/ui/Segmented";
@@ -201,7 +202,15 @@ export function Calibration() {
 
   const frame = (): ReactNode => {
     if (chosen === null) {
-      return <p className="text-[13px] text-muted">No instances configured yet.</p>;
+      return (
+        <div className="flex flex-col items-start gap-2">
+          <h2 className="text-[15px] font-semibold">No instances yet</h2>
+          <p className="text-[13px] text-muted">Calibration needs an instance to read frames from.</p>
+          <Link to="/settings/instances" className={buttonClass("primary", "md")}>
+            Add instance
+          </Link>
+        </div>
+      );
     }
     if (scores.isError && !isNoFrameYet(scores.error)) {
       return <ErrorBlock error={scores.error} onRetry={() => void scores.refetch()} />;

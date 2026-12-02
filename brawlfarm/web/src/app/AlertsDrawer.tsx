@@ -21,6 +21,7 @@ import { Chip } from "../components/ui/Chip";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { Drawer } from "../components/ui/Drawer";
 import { closeAlertsDrawer, useAlertsDrawerOpen } from "../lib/alertsDrawer";
+import { alertSentence, hasAlertSentence } from "../lib/alertText";
 import { dateTime, num } from "../lib/format";
 import { alertKindLabel, alertKindTone } from "../lib/states";
 import { since } from "../lib/time";
@@ -109,17 +110,20 @@ export function AlertsDrawer() {
     .filter((group) => group.rows.length > 0)
     .map((group) => (
       <section key={group.label}>
-        <h3 className="px-3 pt-3 text-[11px] uppercase tracking-wide text-muted">
+        <h3 className="px-4 pt-3 pb-1 text-[11px] font-medium text-muted">
           {group.label}
         </h3>
-        <ul className="divide-y divide-line">
+        <ul>
           {group.rows.map((alert) => (
-            <li key={alert.id} className="flex flex-col gap-1 p-3">
+            <li
+              key={alert.id}
+              className="grid gap-1.5 border-b border-line px-4 py-2.5"
+            >
               <div className="flex items-center gap-2">
                 <Chip tone={alertKindTone(alert.kind)}>
                   {alertKindLabel(alert.kind)}
                 </Chip>
-                <span className="font-mono text-[12px] text-text">
+                <span className="text-[12px] font-medium text-text">
                   {alert.instance}
                 </span>
                 <span
@@ -129,10 +133,21 @@ export function AlertsDrawer() {
                   {since(Date.parse(alert.ts), now)}
                 </span>
               </div>
-              <p className="text-[13px] text-muted">{alert.detail}</p>
-              <div>
+              {/* A known kind reads as a sentence, with the worker's raw note kept in
+                  the tooltip for diagnosis. An unknown kind shows its title and the note,
+                  since nothing else says what happened. */}
+              <p
+                title={hasAlertSentence(alert.kind) ? alert.detail : undefined}
+                className="text-[12px] text-text"
+              >
+                {alertSentence(alert)}
+              </p>
+              {!hasAlertSentence(alert.kind) && alert.detail !== "" && (
+                <p className="font-mono text-[11px] text-muted">{alert.detail}</p>
+              )}
+              <div className="flex justify-end">
                 <Button
-                  variant="quiet"
+                  variant="secondary"
                   size="sm"
                   onClick={() => onDismiss(alert.id)}
                 >
@@ -154,7 +169,7 @@ export function AlertsDrawer() {
         actions={
           alerts.length > 0 ? (
             <Button
-              variant="quiet"
+              variant="secondary"
               size="sm"
               onClick={() => setConfirming(true)}
             >
@@ -166,10 +181,7 @@ export function AlertsDrawer() {
         {isPending ? (
           <Skeleton />
         ) : alerts.length === 0 ? (
-          <p className="p-4 text-[13px] text-muted">
-            No alerts. Offline instances, crashes and wrong-mode recoveries show
-            up here.
-          </p>
+          <p className="p-4 text-[12px] text-muted">No alerts.</p>
         ) : (
           list
         )}

@@ -35,6 +35,8 @@ const SCHEDULE = makeSchedule({
 function server(
   options: {
     stats?: ReturnType<typeof makeStats>;
+    /** What `/api/stats?range=all` with no instance filter answers, when it differs. */
+    allTimeStats?: ReturnType<typeof makeStats>;
     statsStatus?: number;
     instancesStatus?: number;
     instances?: ReturnType<typeof makeInstance>[];
@@ -57,6 +59,9 @@ function server(
     if (url.startsWith("/api/stats")) {
       if (options.statsStatus !== undefined) {
         return jsonResponse({ detail: "games.csv is unreadable" }, options.statsStatus);
+      }
+      if (url === "/api/stats?range=all" && options.allTimeStats !== undefined) {
+        return jsonResponse(options.allTimeStats);
       }
       return jsonResponse(options.stats ?? makeStats());
     }
@@ -297,10 +302,62 @@ describe("Stats", () => {
         recent: [],
       }),
     });
-    mount();
+    mount("/stats?range=all");
     expect(await screen.findByText("Stats appear after the first match.")).toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: "Range" })).toBeInTheDocument();
     expect(screen.queryByTestId("metrics-row")).toBeNull();
+  });
+
+  it("says a narrowed view is empty and offers all time across every instance", async () => {
+    const calls = server({
+      stats: makeStats({
+        summary: {
+          games: 0,
+          trophies: 0,
+          trophies_per_hour: null,
+          avg_placement: null,
+          win_rate: null,
+          hours_farmed: 0,
+          trophies_by_placement: [],
+        },
+        series: [],
+        brawlers: [],
+        placements: [],
+        recent: [],
+      }),
+      allTimeStats: makeStats(),
+    });
+    mount("/stats?range=30d&instances=Pie64");
+    expect(await screen.findByText("No games in this range.")).toBeInTheDocument();
+    expect(screen.queryByText("Stats appear after the first match.")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show all time" }));
+    await waitFor(() => {
+      expect(statsUrls(calls)).toContain("/api/stats?range=all");
+    });
+  });
+
+  it("says a farm that never played has no stats yet, even on the 7 day default", async () => {
+    const calls = server({
+      stats: makeStats({
+        summary: {
+          games: 0,
+          trophies: 0,
+          trophies_per_hour: null,
+          avg_placement: null,
+          win_rate: null,
+          hours_farmed: 0,
+          trophies_by_placement: [],
+        },
+        series: [],
+        brawlers: [],
+        placements: [],
+        recent: [],
+      }),
+    });
+    mount("/stats");
+    expect(await screen.findByText("Stats appear after the first match.")).toBeInTheDocument();
+    expect(screen.queryByText("No games in this range.")).toBeNull();
+    expect(statsUrls(calls)).toContain("/api/stats?range=all");
   });
 
   it("shows the failure, not the skeleton, when the instance list cannot load", async () => {
