@@ -21,6 +21,7 @@ import { Chip } from "../components/ui/Chip";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { Drawer } from "../components/ui/Drawer";
 import { closeAlertsDrawer, useAlertsDrawerOpen } from "../lib/alertsDrawer";
+import { alertSentence, hasAlertSentence } from "../lib/alertText";
 import { dateTime, num } from "../lib/format";
 import { alertKindLabel, alertKindTone } from "../lib/states";
 import { since } from "../lib/time";
@@ -132,7 +133,18 @@ export function AlertsDrawer() {
                   {since(Date.parse(alert.ts), now)}
                 </span>
               </div>
-              <p className="text-[12px] text-text">{alert.detail}</p>
+              {/* A known kind reads as a sentence, with the worker's raw note kept in
+                  the tooltip for diagnosis. An unknown kind shows its title and the note,
+                  since nothing else says what happened. */}
+              <p
+                title={hasAlertSentence(alert.kind) ? alert.detail : undefined}
+                className="text-[12px] text-text"
+              >
+                {alertSentence(alert)}
+              </p>
+              {!hasAlertSentence(alert.kind) && alert.detail !== "" && (
+                <p className="font-mono text-[11px] text-muted">{alert.detail}</p>
+              )}
               <div className="flex justify-end">
                 <Button
                   variant="secondary"

@@ -77,14 +77,17 @@ const ALERTS = [
 ];
 
 describe("AlertsDrawer", () => {
-  it("lists the alerts newest first with kind, instance, time and detail", async () => {
+  it("lists the alerts newest first with kind, instance, time and a sentence", async () => {
     stubFetch(() => jsonResponse({ alerts: ALERTS, unread: 2 }));
     renderWithProviders(<AlertsDrawer />);
     const rows = await screen.findAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Offline");
     expect(rows[0]).toHaveTextContent("Pie64_1");
-    expect(rows[0]).toHaveTextContent("misses=3");
+    expect(rows[0]).toHaveTextContent("Retry now");
+    // The worker's raw note stays out of the row and only shows as a tooltip.
+    expect(rows[0]).not.toHaveTextContent("misses=3");
+    expect(screen.getByTitle("misses=3")).toBeInTheDocument();
     expect(rows[0].querySelector("[data-tone]")).toHaveAttribute(
       "data-tone",
       "bad",
