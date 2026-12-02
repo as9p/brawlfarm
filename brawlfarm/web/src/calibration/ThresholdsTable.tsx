@@ -128,7 +128,7 @@ export function ThresholdsTable({ constants, templates, file }: ThresholdsTableP
   const untouched = rows.length > 0 && rows.every((row) => row.source === "package");
 
   return (
-    <section className="flex flex-col gap-2 rounded-[10px] border border-line bg-panel p-3">
+    <section className="flex flex-col gap-2 p-4">
       <h2 className="text-[13px] font-semibold">Thresholds</h2>
       {untouched && <p className="text-[12px] text-muted">Packaged values, no overrides.</p>}
 

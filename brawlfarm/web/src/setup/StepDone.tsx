@@ -89,10 +89,12 @@ export function StepDone({ setup }: StepProps) {
 
       <p className="mt-4 text-[12px] text-muted">Everything is saved as you go.</p>
 
-      <div className="mt-5 flex items-center gap-2">
+      <div className="mt-5 flex items-center gap-2 border-t border-line pt-4">
         <Button variant="secondary" onClick={() => go("bluestacks")}>
           Run the checks again
         </Button>
+        {/* Secondary actions on the left, the primary one alone on the right. */}
+        <span aria-hidden="true" className="flex-1" />
         <Button variant="primary" onClick={open}>
           Open Fleet
         </Button>

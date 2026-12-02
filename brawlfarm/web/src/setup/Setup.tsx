@@ -2,16 +2,15 @@
  * The wizard's page.
  *
  * Its own chrome, not the Shell's: someone on this page has no fleet, and a rail listing
- * nothing with a top bar titled nothing is worse than a plain page. The wordmark is the
- * same one the shell rail carries, pinned to the corner, so it is recognisably the same
- * program.
+ * nothing is worse than a plain page. A slim top bar carries the same wordmark the shell
+ * rail does, so it is recognisably the same program, and a way back out to the panel.
  *
- * The content is one 720 px column centred in the window, and the step rail hangs off its
- * left edge from 1000 px up rather than sitting in the row, so the column stays in the
- * middle of the screen instead of being pushed off it by the rail. Below 1000 px the rail
- * is a row of numbers above the column.
+ * Under the bar is one block about 930 px wide, centred: the step rail in a 180 px column
+ * on the left from 820 px up, and the step beside it. Below 820 px the rail is a row of
+ * numbers above the step.
  */
 import type { ReactElement } from "react";
+import { Link } from "react-router";
 
 import { StepBlueStacks } from "./StepBlueStacks";
 import { StepDisplay } from "./StepDisplay";
@@ -20,6 +19,7 @@ import { StepInstances } from "./StepInstances";
 import { StepRail } from "./StepRail";
 import { StepStats } from "./StepStats";
 import { type StepId, type StepProps, useSetupState } from "./useSetupState";
+import { buttonClass } from "../components/ui/Button";
 import { useSettingsPatch } from "../settings/useSettingsPatch";
 
 type StepView = (props: StepProps) => ReactElement;
@@ -41,16 +41,25 @@ export function Setup() {
 
   return (
     <div className="min-h-screen bg-ground text-text">
-      <div className="fixed left-4 top-4 flex items-center gap-2">
-        <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-accent" />
-        <span className="text-[15px] font-semibold tracking-tight">brawlfarm</span>
-      </div>
+      <header
+        data-testid="setup-bar"
+        className="flex h-12 items-center justify-between gap-2 border-b border-line px-4"
+      >
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-accent" />
+          <span className="text-[15px] font-semibold tracking-tight">brawlfarm</span>
+        </div>
+        {/* Everything is saved as each step goes, so leaving loses nothing. */}
+        <Link to="/" className={buttonClass("secondary", "sm")}>
+          Leave setup
+        </Link>
+      </header>
 
-      <main className="relative mx-auto w-full max-w-[720px] px-4 pb-16 pt-16">
-        <div className="mb-6 min-[1000px]:absolute min-[1000px]:right-full min-[1000px]:top-16 min-[1000px]:mb-0 min-[1000px]:mr-4 min-[1000px]:w-[120px]">
+      <main className="mx-auto w-full max-w-[930px] px-4 pb-16 pt-8 min-[820px]:grid min-[820px]:grid-cols-[180px_minmax(0,1fr)] min-[820px]:gap-8">
+        <div className="mb-6 min-[820px]:mb-0">
           <StepRail index={setup.index} done={setup.done} onGo={setup.go} />
         </div>
-        <section>
+        <section className="min-w-0">
           {settingsPatch.sectionErrors.map((line) => (
             <p key={line} className="mb-2 text-[12px] text-bad">
               {line}

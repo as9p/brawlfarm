@@ -39,6 +39,14 @@ import { StateChip } from "../components/ui/StateChip";
 import { CALIBRATION_INTRO } from "../lib/copy";
 import { failureMessage, toast } from "../lib/toast";
 import { phaseLabel } from "../lib/states";
+import { age } from "../lib/time";
+
+/** A region's bottom hairline. */
+const REGION = "border-b border-line";
+
+/** A region beside another: a hairline to its right from 820 px up, and below it on a
+ * phone, where the regions stack in one column. */
+const SPLIT = "border-line max-[819px]:border-b min-[820px]:border-r";
 
 /** An instance in one of these writes no new frame, so the page scores the last one once
  * and stops polling. Same three as the Instance page's Stop button. */
@@ -58,11 +66,27 @@ export function noFrameYet(name: string): string {
   return `Start ${name} to see its screen. Matches appear once it sends the first picture.`;
 }
 
+/** "Frame 4 s ago" from the stamp the scores came back with, or nothing for a stamp that
+ * does not parse. */
+export function frameAgeLabel(at: string, nowMs: number = Date.now()): string | null {
+  const ms = Date.parse(at);
+  return Number.isNaN(ms) ? null : `Frame ${age(ms, nowMs)}`;
+}
+
+/** The body's two columns in outline, so the page does not jump when the file arrives. */
 function Skeleton() {
   return (
-    <div data-testid="calibration-skeleton" className="flex flex-col gap-3">
-      <div data-block="" className="aspect-video w-full rounded-[10px] bg-panel-2" />
-      <div data-block="" className="h-[120px] rounded-[10px] bg-panel-2" />
+    <div
+      data-testid="calibration-skeleton"
+      className={`flex flex-col min-[820px]:grid min-[820px]:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] ${REGION}`}
+    >
+      <div className={`p-4 ${SPLIT}`}>
+        <div data-block="" className="aspect-video w-full rounded-[4px] bg-panel-2" />
+      </div>
+      <div className="flex flex-col gap-2 p-4">
+        <div data-block="" className="h-[16px] w-1/2 rounded-[4px] bg-panel-2" />
+        <div data-block="" className="h-[240px] rounded-[4px] bg-panel-2" />
+      </div>
     </div>
   );
 }
@@ -119,25 +143,30 @@ export function Calibration() {
   };
 
   const header = (
-    <>
-      <h1 className="text-[28px] font-semibold tracking-tight">Calibration</h1>
+    <header className={`flex flex-col gap-1.5 px-4 py-3 ${REGION}`}>
+      <h1 className="text-[17px] leading-none font-semibold">Calibration</h1>
       <p className="text-[13px] text-muted">{CALIBRATION_INTRO}</p>
-    </>
+    </header>
   );
 
   // Without the instance list there is nothing to pick and no frame to ask for, so the
   // toolbar stays out of this one entirely.
   if (instancesQuery.isError) {
     return (
-      <section className="flex flex-col gap-3">
+      <section className="flex flex-col">
         {header}
-        <ErrorBlock error={instancesQuery.error} onRetry={() => void instancesQuery.refetch()} />
+        <div className="p-4">
+          <ErrorBlock error={instancesQuery.error} onRetry={() => void instancesQuery.refetch()} />
+        </div>
       </section>
     );
   }
 
   const toolbar = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div
+      data-testid="calibration-toolbar"
+      className={`flex flex-wrap items-center gap-2 px-4 py-2 ${REGION}`}
+    >
       <div className="flex flex-wrap gap-1">
         {instances.map((inst) => {
           const on = inst.name === chosen;
@@ -192,19 +221,28 @@ export function Calibration() {
     );
   };
 
+  const frameAge = scores.data === undefined ? null : frameAgeLabel(scores.data.at);
+
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col">
       {header}
       {toolbar}
 
       {calibration.isError ? (
-        <ErrorBlock error={calibration.error} onRetry={() => void calibration.refetch()} />
+        <div className="p-4">
+          <ErrorBlock error={calibration.error} onRetry={() => void calibration.refetch()} />
+        </div>
       ) : calibration.data === undefined ? (
         <Skeleton />
       ) : (
         <>
-          <div className="grid gap-3 min-[1100px]:grid-cols-[1fr_420px]">
-            <div className="flex flex-col gap-3">
+          {/* Seven to four, the same edge as the band below (7 + 7 to 8), so the anchor
+              column and the thresholds region share one edge. */}
+          <div
+            data-testid="calibration-body"
+            className={`flex flex-col min-[820px]:grid min-[820px]:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] ${REGION}`}
+          >
+            <div data-testid="calibration-frame" className={`flex min-w-0 flex-col gap-3 p-4 ${SPLIT}`}>
               {frame()}
               {scores.data !== undefined && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -214,17 +252,41 @@ export function Calibration() {
                   {phaseLabel(scores.data.phase) !== "" && (
                     <Chip tone="idle">{`Step: ${phaseLabel(scores.data.phase)}`}</Chip>
                   )}
+                  {frameAge !== null && (
+                    <span className="font-mono text-[12px] text-muted">{frameAge}</span>
+                  )}
                 </div>
               )}
-              {chosen !== null && (
+            </div>
+
+            <section data-testid="calibration-anchors" className="flex min-w-0 flex-col gap-2 p-4">
+              <h2 className="text-[13px] font-semibold">What it looks for</h2>
+              <AnchorTable
+                anchors={scores.data?.anchors ?? []}
+                at={scores.data?.at}
+                empty="Nothing yet."
+                highlight={highlight}
+                onHighlight={setHighlight}
+              />
+            </section>
+          </div>
+
+          <div
+            data-testid="calibration-band"
+            className="flex flex-col min-[820px]:grid min-[820px]:grid-cols-[minmax(0,7fr)_minmax(0,7fr)_minmax(0,8fr)]"
+          >
+            {chosen !== null && (
+              <div className={`min-w-0 ${SPLIT}`}>
                 <RecorderCard
                   instance={chosen}
                   status={recorder.data}
                   pending={toggle.isPending}
                   onToggle={onToggle}
                 />
-              )}
-              {chosen !== null && (
+              </div>
+            )}
+            {chosen !== null && (
+              <div className={`min-w-0 ${SPLIT}`}>
                 <ObserveCard
                   instance={chosen}
                   desired={instance?.desired ?? "stop"}
@@ -233,26 +295,16 @@ export function Calibration() {
                   pending={observe.isPending}
                   onToggle={onObserve}
                 />
-              )}
-            </div>
-
-            <section className="flex flex-col gap-2 rounded-[10px] border border-line bg-panel p-3">
-              <h2 className="text-[13px] font-semibold">What it looks for</h2>
-              <AnchorTable
-                anchors={scores.data?.anchors ?? []}
-                at={scores.data?.at}
-                empty={chosen === null ? "No instances configured yet." : noFrameYet(chosen)}
-                highlight={highlight}
-                onHighlight={setHighlight}
+              </div>
+            )}
+            <div className="min-w-0 min-[820px]:col-start-3">
+              <ThresholdsTable
+                constants={calibration.data.constants}
+                templates={calibration.data.templates}
+                file={calibration.data.file}
               />
-            </section>
+            </div>
           </div>
-
-          <ThresholdsTable
-            constants={calibration.data.constants}
-            templates={calibration.data.templates}
-            file={calibration.data.file}
-          />
         </>
       )}
     </section>
