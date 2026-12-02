@@ -1,5 +1,5 @@
 /**
- * Today's session on Stats: the day's timeline for each selected instance that played
+ * Today's session on Stats: the session timeline for each selected instance that played
  * today or is in a session now, under a heading that sums the live sessions. With two or
  * more rows each one is named; a single row needs no name, the filter chip already says it.
  *
@@ -14,11 +14,11 @@
 import { useQueries } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-import { SessionTimeline, sessionTimeline } from "./SessionTimeline";
+import { SessionTimeline, sessionTimeline, type TimelineGeometry } from "./SessionTimeline";
 import { queryKeys } from "../api/queries";
 import { getSchedule } from "../api/schedule";
 import { getStatsToday } from "../api/stats";
-import type { InstancePayload, StatsPoint } from "../api/types";
+import type { InstancePayload } from "../api/types";
 import { ErrorBlock } from "../components/ui/ErrorBlock";
 import { sessionLine } from "../instance/Instance";
 import { plural, signed } from "../lib/format";
@@ -26,8 +26,8 @@ import { duration } from "../lib/time";
 
 export const NO_SESSION = "No session today.";
 
-/** The strip in one sentence: this session's figures while one runs, else today's. */
-export function timelineSummary(inst: InstancePayload, points: StatsPoint[]): string {
+/** The strip in one sentence: the running session's figures, else the framed session's. */
+export function timelineSummary(inst: InstancePayload, geometry: TimelineGeometry): string {
   const session = inst.session;
   if (session !== null) {
     const start = session.start_trophies;
@@ -35,7 +35,7 @@ export function timelineSummary(inst: InstancePayload, points: StatsPoint[]): st
     const trophies = start === null || last === null ? 0 : last - start;
     return `${plural(inst.games_played ?? 0, "game")} this session, ${signed(trophies)} trophies, ${duration(session.minutes_elapsed ?? 0)}`;
   }
-  return `${plural(points.length, "game")} today, ${signed(points.at(-1)?.cum ?? 0)} trophies`;
+  return `${plural(geometry.count, "game")} last session, ${signed(geometry.total)} trophies`;
 }
 
 export function SessionBand({ instances }: { instances: InstancePayload[] }) {
@@ -66,8 +66,9 @@ export function SessionBand({ instances }: { instances: InstancePayload[] }) {
       sessions: schedule?.sessions ?? [],
       now: schedule?.now ?? new Date().toISOString(),
       running: inst.session !== null,
+      runningMinutes: inst.session?.minutes_elapsed ?? null,
     });
-    return [{ inst, geometry, summary: timelineSummary(inst, points) }];
+    return [{ inst, geometry, summary: timelineSummary(inst, geometry) }];
   });
 
   let body: ReactNode;

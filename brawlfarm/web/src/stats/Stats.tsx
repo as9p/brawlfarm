@@ -157,7 +157,7 @@ export function Stats() {
   // a failed list would otherwise sit on the skeleton forever.
   const header = (
     <header className={`flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 ${REGION}`}>
-      <h1 className="text-[28px] leading-none font-semibold tracking-tight">Stats</h1>
+      <h1 className="text-[17px] leading-none font-semibold">Stats</h1>
       {/* A row of its own on a phone: beside the title it wraps into a column the title
           would then centre against. */}
       {instancesQuery.isError ? null : (

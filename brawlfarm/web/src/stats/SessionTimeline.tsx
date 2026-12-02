@@ -1,5 +1,5 @@
 /**
- * Today on one strip: an hour axis over the day's sessions, the drawn sessions as a bar
+ * One session on one strip: an hour axis over the session, the drawn sessions as a bar
  * with the running one in the accent, a tick per match coloured by its placement, the
  * cumulative trophy line with its end figure, and a line at now while a session runs.
  *
@@ -39,6 +39,9 @@ export type TimelineGeometry = {
   path: string;
   end: { leftPct: number; y: number; cum: number } | null;
   nowPct: number | null;
+  /** The games in the window and the trophies they made. */
+  count: number;
+  total: number;
 };
 
 /** The axis step that keeps the labels apart on a desktop width. */
@@ -48,10 +51,45 @@ function stepFor(span: number): number {
   return 3;
 }
 
+/** A pause longer than this between two games ends one stretch of play and starts another. */
+const GAP_H = 1;
+
+/**
+ * The hours the strip frames: the one session that matters now, not the whole day. That is
+ * the scheduled window around now while the farm runs (its future part shows what is left),
+ * or the window around the last game once it stopped. Play outside any window is framed by
+ * its own stretch of games, back to the last pause over an hour, and while running also
+ * back to when the running session began.
+ */
+function focus(
+  gameHours: number[],
+  spans: { a: number; b: number }[],
+  nowH: number,
+  running: boolean,
+  runningMinutes: number | null,
+): [number, number] | null {
+  const lastGame = gameHours.at(-1);
+  const anchor = running ? nowH : lastGame;
+  if (anchor === undefined || !Number.isFinite(anchor)) return null;
+  const around = spans.find((s) => s.a <= anchor && anchor <= s.b);
+  if (around !== undefined) return [around.a, running ? Math.max(around.b, anchor) : anchor];
+  let lo = anchor;
+  for (let i = gameHours.length - 1; i >= 0; i -= 1) {
+    const h = gameHours[i] as number;
+    if (h > anchor) continue;
+    if (lo - h > GAP_H) break;
+    lo = h;
+  }
+  if (running && runningMinutes !== null) lo = Math.min(lo, nowH - runningMinutes / 60);
+  return [lo, anchor];
+}
+
 /**
  * The strip's geometry, with no DOM and no clock: `now` is the server's stamp. The window
- * runs from the earliest of the sessions, the games and now to the latest of them, in
- * whole hours inside the calendar day.
+ * is the focused session (see `focus`) in whole hours inside the calendar day, at least
+ * MIN_SPAN wide. Games before it belong to an earlier session and are left out, and the
+ * trophy line and its end figure count from the window's start, so they are this
+ * session's, not the day's.
  */
 export function sessionTimeline(input: {
   points: StatsPoint[];
@@ -59,24 +97,28 @@ export function sessionTimeline(input: {
   sessions: ScheduleSession[];
   now: string;
   running: boolean;
+  /** How long the running session has gone, for play that no scheduled window holds. */
+  runningMinutes?: number | null;
 }): TimelineGeometry {
-  const { points, recent, sessions, now, running } = input;
+  const { recent, sessions, now, running } = input;
   const base = dayStart(now);
   const hourOf = (iso: string) => (Date.parse(iso) - base) / HOUR_MS;
   const nowH = hourOf(now);
-  const marks = [
-    nowH,
-    ...points.map((p) => hourOf(p.t)),
-    ...sessions.flatMap((s) => [hourOf(s.start), hourOf(s.end)]),
-  ].filter((h) => Number.isFinite(h));
-  // An unreadable now and no games leave nothing to frame, so the strip is the whole day.
-  if (marks.length === 0) marks.push(0, 24);
-  let from = Math.max(0, Math.floor(Math.min(...marks)));
-  let to = Math.min(24, Math.ceil(Math.max(...marks)));
+  const spans = sessions
+    .map((s) => ({ a: hourOf(s.start), b: hourOf(s.end) }))
+    .filter((s) => Number.isFinite(s.a) && Number.isFinite(s.b));
+  const gameHours = input.points.map((p) => hourOf(p.t)).filter((h) => Number.isFinite(h));
+  // Nothing to frame (an unreadable now and no games) leaves the whole day.
+  const [lo, hi] = focus(gameHours, spans, nowH, running, input.runningMinutes ?? null) ?? [0, 24];
+  let from = Math.max(0, Math.floor(lo));
+  let to = Math.min(24, Math.ceil(hi));
   if (to - from < MIN_SPAN) {
     to = Math.min(24, from + MIN_SPAN);
     from = Math.max(0, to - MIN_SPAN);
   }
+  const firstIn = input.points.findIndex((p) => hourOf(p.t) >= from);
+  const before = firstIn <= 0 ? 0 : (input.points[firstIn - 1]?.cum ?? 0);
+  const points = (firstIn < 0 ? [] : input.points.slice(firstIn)).map((p) => ({ t: p.t, cum: p.cum - before }));
   const pct = (h: number) => ((Math.min(Math.max(h, from), to) - from) / (to - from)) * 100;
 
   const step = stepFor(to - from);
@@ -118,7 +160,16 @@ export function sessionTimeline(input: {
     end = { leftPct: pct(hourOf(last.t)), y: LINE_TOP + frac(last.cum) * LINE_SPAN, cum: last.cum };
   }
 
-  return { hours, blocks, games, path, end, nowPct: running ? pct(nowH) : null };
+  return {
+    hours,
+    blocks,
+    games,
+    path,
+    end,
+    nowPct: running ? pct(nowH) : null,
+    count: points.length,
+    total: last?.cum ?? 0,
+  };
 }
 
 /** The placement colours the mock uses: a win in the accent, the rest stepping down. */

@@ -47,16 +47,54 @@ function draw(running: boolean, points = POINTS) {
 }
 
 describe("sessionTimeline", () => {
-  it("spans the whole hours from the first session to the last", () => {
+  it("frames the running session in whole hours, not the whole day", () => {
     const g = sessionTimeline({ points: POINTS, recent: RECENT, sessions: SESSIONS, now: NOW, running: true });
-    expect(g.hours.map((h) => h.hour)).toEqual([18, 19, 20, 21, 22, 23]);
+    expect(g.hours.map((h) => h.hour)).toEqual([20, 21, 22, 23]);
     expect(g.hours[0]?.leftPct).toBe(0);
     expect(g.hours.at(-1)?.leftPct).toBe(100);
   });
 
-  it("marks the session around now as the running one", () => {
+  it("draws the session around now as the running one and leaves the earlier one out", () => {
     const g = sessionTimeline({ points: POINTS, recent: RECENT, sessions: SESSIONS, now: NOW, running: true });
-    expect(g.blocks.map((b) => b.state)).toEqual(["past", "active"]);
+    expect(g.blocks.map((b) => b.state)).toEqual(["active"]);
+  });
+
+  it("frames the window around the last game once the farm stopped", () => {
+    const g = sessionTimeline({ points: POINTS, recent: RECENT, sessions: SESSIONS, now: "2026-09-12T23:40:00", running: false });
+    expect(g.hours.map((h) => h.hour)).toEqual([20, 21, 22, 23]);
+    expect(g.nowPct).toBeNull();
+  });
+
+  it("leaves out games from an earlier session and counts from the window", () => {
+    const morning: StatsPoint[] = [
+      { t: "2026-09-12T08:10:00", cum: 30 },
+      { t: "2026-09-12T08:40:00", cum: 40 },
+      ...POINTS.map((p) => ({ t: p.t, cum: p.cum + 40 })),
+    ];
+    const g = sessionTimeline({ points: morning, recent: RECENT, sessions: SESSIONS, now: NOW, running: true });
+    expect(g.hours[0]?.hour).toBe(20);
+    expect(g.games).toHaveLength(POINTS.length);
+    expect(g.count).toBe(5);
+    expect(g.total).toBe(24);
+    expect(g.end?.cum).toBe(24);
+  });
+
+  it("frames unscheduled play by its own stretch and the running session's age", () => {
+    const g = sessionTimeline({
+      points: [
+        { t: "2026-09-12T09:00:00", cum: 5 },
+        { t: "2026-09-12T21:50:00", cum: 9 },
+        { t: "2026-09-12T22:10:00", cum: 12 },
+      ],
+      recent: [],
+      sessions: [],
+      now: NOW,
+      running: true,
+      runningMinutes: 90,
+    });
+    expect(g.hours.map((h) => h.hour)).toEqual([21, 22, 23]);
+    expect(g.games).toHaveLength(2);
+    expect(g.total).toBe(7);
   });
 
   it("takes a placement from the newest games and leaves the older ones without", () => {
@@ -93,7 +131,7 @@ describe("SessionTimeline", () => {
     expect(g.path).toBe("");
     expect(screen.queryAllByTestId("timeline-game")).toHaveLength(0);
     expect(screen.queryByTestId("timeline-end")).toBeNull();
-    expect(screen.getAllByTestId("timeline-block")).toHaveLength(2);
+    expect(screen.getAllByTestId("timeline-block")).toHaveLength(1);
   });
 
   it("says the whole strip in one sentence", () => {
