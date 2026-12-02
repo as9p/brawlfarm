@@ -121,39 +121,16 @@ describe("Instance", () => {
     ).toBeInTheDocument();
   });
 
-  it("heads the page with the name, state and phase, and labels every token below", async () => {
-    stubPage([
-      makeInstance({
-        name: "Pie64",
-        adb_port: 5555,
-        state: "farming",
-        phase: "playing",
-        player_tag: "#2P0YLQ9",
-      }),
-    ]);
+  it("heads the page with the name, the state and this session in one row", async () => {
+    stubPage([makeInstance({ name: "Pie64", state: "farming", phase: "playing" })]);
     const { container } = mountPage();
     expect(await screen.findByRole("heading", { level: 1, name: "Pie64" })).toBeInTheDocument();
-    expect(screen.getByText("Farming")).toBeInTheDocument();
-    expect(screen.getByText("Playing")).toBeInTheDocument();
-    // Every value in the second row carries its own label, so no bare number is left to
-    // guess at.
-    expect(screen.getByText("Player tag")).toBeInTheDocument();
-    expect(screen.getByText("#2P0YLQ9")).toHaveAttribute("data-private");
-    expect(screen.getByText("ADB port")).toBeInTheDocument();
-    expect(screen.getByText("5555")).toBeInTheDocument();
-    expect(screen.getByText("Data folder")).toBeInTheDocument();
-    expect(screen.getByText("instances/Pie64")).toBeInTheDocument();
-    // The rail already marks Farm on an instance page and links back from there, so the
-    // header carries no link of its own.
     const header = container.querySelector("header") as HTMLElement;
-    expect(within(header).queryByRole("link", { name: "Fleet" })).not.toBeInTheDocument();
-  });
-
-  it("leaves the whole player tag group out when there is no tag", async () => {
-    stubPage([makeInstance({ name: "Pie64", player_tag: "" })]);
-    mountPage();
-    await screen.findByRole("heading", { level: 1, name: "Pie64" });
-    expect(screen.queryByText("Player tag")).not.toBeInTheDocument();
+    expect(within(header).getByText("Farming")).toBeInTheDocument();
+    expect(within(header).getByText(/^(This session: .+|No session yet)$/)).toBeInTheDocument();
+    // The identity facts live in Settings now; the header is one row of state and controls.
+    expect(screen.queryByText("ADB port")).not.toBeInTheDocument();
+    expect(screen.queryByText("Data folder")).not.toBeInTheDocument();
   });
 
   it("opens the screenshot from a button rather than a link", async () => {
@@ -251,39 +228,31 @@ describe("Instance", () => {
     expect(toasts()[0].message).toBe("Retrying Pie64 now");
   });
 
-  it("orders the panels by job: watch, then read, then the numbers and the plans", async () => {
+  it("puts the screen and the feed beside today's figures, the plans and the recent games", async () => {
     stubPage([makeInstance({ name: "Pie64", state: "farming" })]);
-    const { container } = mountPage();
+    mountPage();
     await screen.findByRole("heading", { level: 1, name: "Pie64" });
     await waitFor(() => {
       const headings = screen
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent);
-      expect(headings).toEqual(["Live screen", "Feed", "Session", "Farm plan", "Schedule"]);
+      expect(headings).toEqual([
+        "Live screen",
+        "Feed",
+        "Today",
+        "Farm plan",
+        "Schedule",
+        "Recent games",
+      ]);
     });
-    // One DOM order at both widths, so the tab order and the reading order agree.
-    for (const id of ["watch", "session", "plan", "schedule"]) {
-      expect(container.querySelectorAll(`#${id}`)).toHaveLength(1);
-    }
   });
 
-  it("offers a jump bar that reaches the four panels the page can scroll past", async () => {
+  it("leaves the session timeline and the jump bar off the page", async () => {
     stubPage([makeInstance({ name: "Pie64", state: "farming" })]);
     mountPage();
-    const bar = await screen.findByRole("navigation", { name: "Jump to a panel" });
-    const links = within(bar).getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual([
-      "Watch",
-      "Session",
-      "Plan",
-      "Schedule",
-    ]);
-    expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      "#watch",
-      "#session",
-      "#plan",
-      "#schedule",
-    ]);
+    await screen.findByRole("heading", { level: 1, name: "Pie64" });
+    expect(screen.queryByRole("heading", { name: "Session" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Jump to a panel" })).not.toBeInTheDocument();
   });
 
   it("speaks the API's own sentence when a control fails, and says nothing else", async () => {

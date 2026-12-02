@@ -1,146 +1,72 @@
 /**
- * The home screen.
+ * The board: home once the farm has two or more instances (home/Home.tsx sends a farm of
+ * one straight to its instance view).
  *
  * The list comes from useInstances, which carries the 15 s visible poll: `session` and
  * `today` only exist on GET /api/instances, and the instance events carry the
- * supervisor's view alone, so without the poll a card's numbers would freeze between
- * route changes. The totals row's "farmed" figure is the only thing here that needs
- * GET /api/stats.
+ * supervisor's view alone, so without the poll a lane's numbers would freeze between
+ * route changes. Placement, farmed time, the sparkline and the recent games come from
+ * GET /api/stats for today across every instance.
  *
- * Start all and Stop all fire one request per instance in parallel; there is no
- * fleet-wide route, and inventing one in the client would hide a partial failure.
+ * Regions meet on hairlines, edge to edge: the header, the farm's figures, one lane per
+ * instance, then the merged feed beside the recent games.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 
-import { AlertStrip, stripAlert } from "./AlertStrip";
-import { InstanceCard } from "./InstanceCard";
-import { listAlerts } from "../api/alerts";
-import { startInstance, stopInstance } from "../api/instances";
 import { queryKeys } from "../api/queries";
 import { getStatsToday } from "../api/stats";
 import { useInstances } from "../api/useInstances";
-import { Button, buttonClass } from "../components/ui/Button";
+import { buttonClass } from "../components/ui/Button";
 import { ErrorBlock } from "../components/ui/ErrorBlock";
-import { openAlertsDrawer } from "../lib/alertsDrawer";
+import { Lane } from "../home/Lane";
+import { RecentList } from "../home/RecentList";
+import { TodayKpis } from "../home/TodayKpis";
+import { Feed } from "../instance/Feed";
+import { sessionLine } from "../instance/Instance";
 import { NO_INSTANCES_YET } from "../lib/copy";
-import { num, plural, signed } from "../lib/format";
-import { STOPPABLE_STATES } from "../lib/states";
-import { hoursText } from "../lib/time";
-import { failureMessage, toast } from "../lib/toast";
+import { plural } from "../lib/format";
 
-const GRID_COLUMNS = "repeat(auto-fill, minmax(340px, 1fr))";
-
-/** A card's shape before the first list arrives: the thumbnail, the name and the four
- * metrics as bones, so the grid does not jump when the real cards land. aria-hidden
- * because there is nothing to read here yet, and the cards that arrive are what a screen
- * reader should announce. */
-function SkeletonCard() {
+/** A lane's shape before the first list arrives, so the page does not jump when the real
+ * lanes land. aria-hidden because there is nothing to read here yet, and the lanes that
+ * arrive are what a screen reader should announce. */
+function SkeletonLane() {
   return (
     <div
       data-testid="fleet-skeleton-card"
       aria-hidden="true"
-      className="animate-pulse rounded-[10px] border border-line bg-panel p-3"
+      className="flex animate-pulse items-center gap-4 border-b border-line px-4 py-3"
     >
-      <div data-block="" className="aspect-video w-full rounded-[6px] bg-panel-2" />
-      <div data-block="" className="mt-3 h-[18px] w-[120px] rounded-[4px] bg-panel-2" />
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} data-block="" className="h-[32px] rounded-[4px] bg-panel-2" />
-        ))}
-      </div>
+      <div data-block="" className="aspect-video w-[128px] rounded-[6px] bg-panel-2" />
+      <div data-block="" className="h-[18px] w-[120px] rounded-[4px] bg-panel-2" />
+      <div data-block="" className="h-[32px] flex-1 rounded-[4px] bg-panel-2" />
     </div>
   );
 }
 
 export function Fleet() {
-  const client = useQueryClient();
-
   const { data: instances, error, refetch } = useInstances();
-  const { data: alerts } = useQuery({ queryKey: queryKeys.alerts(), queryFn: listAlerts });
-  // Only summary.hours_farmed is read here; games and trophies come from the cards' own
-  // payload, so the totals row always agrees with the grid below it.
-  const { data: stats } = useQuery({
+  const stats = useQuery({
     queryKey: queryKeys.statsToday(),
     queryFn: () => getStatsToday(),
   });
 
-  // Nothing numeric before the first response: an empty fleet and a fleet that has not
-  // arrived yet look identical here, and "0 instances" would be a claim about a list the
-  // panel has not seen.
-  const loading = instances === undefined;
-  const fleet = instances ?? [];
-  const newest = stripAlert(alerts?.alerts ?? []);
-  const running = fleet.filter((inst) => STOPPABLE_STATES.has(inst.state));
-  const farming = fleet.filter((inst) => inst.state === "farming").length;
-  const games = fleet.reduce((total, inst) => total + inst.today.games, 0);
-  const trophies = fleet.reduce((total, inst) => total + inst.today.trophies, 0);
-  const hours = stats?.summary.hours_farmed ?? 0;
-
-  const refresh = () => {
-    void client.invalidateQueries({ queryKey: queryKeys.instances() });
-  };
-
-  /** One instance refusing fails the whole fan-out: nothing is announced until every
-   * request has settled, and the rejection speaks the ApiError's own detail so a partial
-   * failure is not mistaken for a fleet that started. */
-  const failed = (failure: unknown) => {
-    toast(failureMessage(failure));
-  };
-
-  const onStartAll = () => {
-    void Promise.all(fleet.map((inst) => startInstance(inst.name)))
-      .then(() => {
-        refresh();
-        toast(`Starting ${plural(fleet.length, "instance")}`);
-      })
-      .catch(failed);
-  };
-
-  const onStopAll = () => {
-    // The names are read before the requests go out. By the time the undo is pressed the
-    // poll has moved every one of them to stopping, so starting the whole fleet again
-    // would also start the instances that were not running when the button was pressed.
-    const wasRunning = running.map((inst) => inst.name);
-    void Promise.all(fleet.map((inst) => stopInstance(inst.name)))
-      .then(() => {
-        refresh();
-        toast(
-          `Stopping ${plural(fleet.length, "instance")} after ${
-            fleet.length === 1 ? "its match" : "their matches"
-          }`,
-          {
-            tone: "ok",
-            undo: async () => {
-              try {
-                await Promise.all(wasRunning.map((name) => startInstance(name)));
-                refresh();
-              } catch (failure) {
-                // The undo's own failure is the last word: a second offer to put it back
-                // is a loop the reader has to click their way out of.
-                toast(failureMessage(failure), { tone: "bad" });
-              }
-            },
-          },
-        );
-      })
-      .catch(failed);
-  };
-
   if (error !== null) {
     return (
-      <ErrorBlock
-        error={error}
-        onRetry={() => {
-          void refetch();
-        }}
-      />
+      <div className="p-4">
+        <ErrorBlock
+          error={error}
+          onRetry={() => {
+            void refetch();
+          }}
+        />
+      </div>
     );
   }
 
-  if (instances !== undefined && fleet.length === 0) {
+  if (instances !== undefined && instances.length === 0) {
     return (
-      <section className="max-w-[560px]">
+      <section className="max-w-[560px] p-4">
         <h1 className="text-[28px] font-semibold tracking-tight">{NO_INSTANCES_YET}</h1>
         <p className="mt-2 text-[13px] text-muted">
           Open setup to find your BlueStacks instances.
@@ -148,10 +74,7 @@ export function Fleet() {
         <div className="mt-4">
           {/* A link, not a Button with a navigate: it goes somewhere, so it should open in
               a new tab on a middle click like every other link does. */}
-          <Link
-            to="/setup"
-            className={buttonClass("primary", "md")}
-          >
+          <Link to="/setup" className={buttonClass("primary", "md")}>
             Open setup
           </Link>
         </div>
@@ -159,64 +82,66 @@ export function Fleet() {
     );
   }
 
+  // Nothing numeric before the first response: an empty fleet and a fleet that has not
+  // arrived yet look identical here, and "0 instances" would be a claim about a list the
+  // panel has not seen.
+  const loading = instances === undefined;
+  const fleet = instances ?? [];
+  const summary = stats.data?.summary;
+
   return (
-    <section className="flex flex-col gap-4">
-      <header className="flex items-center gap-3">
-        <h1 className="text-[28px] font-semibold tracking-tight">Fleet</h1>
-        <span className="flex-1 text-[13px] text-muted">
+    <section className="flex flex-col">
+      <header className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2">
+        <h1 className="text-[17px] leading-none font-semibold">Farm</h1>
+        <span className="rounded-chip bg-panel-2 px-2 py-0.5 text-[12px] text-muted">
           {loading ? "Loading fleet" : plural(fleet.length, "instance")}
         </span>
-        {/* A fleet of one is the card's own Stop and Start under another name, so the
-            fleet-wide pair only appears once it means more than the card below it. */}
-        {fleet.length >= 2 && (
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={running.length === fleet.length}
-              disabledReason="Everything is running"
-              onClick={onStartAll}
-            >
-              Start all
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={running.length === 0}
-              disabledReason="Nothing is running"
-              onClick={onStopAll}
-            >
-              Stop all
-            </Button>
-          </>
-        )}
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          {loading ? null : <span className="text-[13px] text-muted">{sessionLine(fleet)}</span>}
+          <Link to="/settings/instances" className={buttonClass("secondary", "sm")}>
+            Add instance
+          </Link>
+        </div>
       </header>
 
-      {!loading && newest !== undefined && (
-        <AlertStrip alert={newest} total={alerts?.unread ?? 0} onOpen={openAlertsDrawer} />
+      {loading ? null : (
+        <div className="border-b border-line p-4">
+          <h2 className="sr-only">Today</h2>
+          {stats.isError ? (
+            <ErrorBlock error={stats.error} onRetry={() => void stats.refetch()} />
+          ) : (
+            <TodayKpis
+              band
+              figures={{
+                games: fleet.reduce((total, inst) => total + inst.today.games, 0),
+                trophies: fleet.reduce((total, inst) => total + inst.today.trophies, 0),
+                avgPlacement: summary?.avg_placement ?? null,
+                hours: summary?.hours_farmed ?? 0,
+                disconnects: fleet.reduce(
+                  (total, inst) => total + (inst.session?.disconnect_count ?? 0),
+                  0,
+                ),
+                series: stats.data?.series ?? [],
+              }}
+            />
+          )}
+        </div>
       )}
 
-      {fleet.length >= 2 && (
-        <dl className="flex flex-wrap gap-x-6 gap-y-2">
-          {[
-            ["Farming", `${farming} of ${fleet.length}`],
-            ["Games today", num(games)],
-            ["Trophies today", signed(trophies)],
-            ["Farmed", hoursText(hours)],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-[11px] text-muted">{label}</dt>
-              <dd className="t-figure text-[15px] text-text">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-
-      <div className="grid gap-4" style={{ gridTemplateColumns: GRID_COLUMNS }}>
+      <div>
         {loading
-          ? [0, 1, 2].map((i) => <SkeletonCard key={i} />)
-          : fleet.map((inst) => <InstanceCard key={inst.name} inst={inst} />)}
+          ? [0, 1, 2].map((i) => <SkeletonLane key={i} />)
+          : fleet.map((inst) => <Lane key={inst.name} inst={inst} />)}
       </div>
+
+      {loading ? null : (
+        <div className="grid grid-cols-1 min-[1100px]:grid-cols-[minmax(0,62fr)_minmax(0,38fr)]">
+          <div className="border-b border-line min-[1100px]:border-r min-[1100px]:border-b-0">
+            <Feed names={fleet.map((inst) => inst.name)} title="Feed, all instances" />
+          </div>
+          <RecentList rows={stats.data?.recent ?? []} />
+        </div>
+      )}
     </section>
   );
 }

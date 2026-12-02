@@ -1,7 +1,7 @@
-/** The instance page's activity feed: the four chips, Follow, and the live appends that
- * keep the list moving between the once-per-chip loads. */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+/** The home page's activity feed: three filters, newest first, a page of lines at a time,
+ * and the live appends that keep the list moving between the once-per-filter loads. */
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { getFeed } from "../api/feed";
 import { queryKeys } from "../api/queries";
@@ -10,7 +10,6 @@ import { Button } from "../components/ui/Button";
 import { ErrorBlock } from "../components/ui/ErrorBlock";
 import { PanelSkeleton } from "../components/ui/PanelSkeleton";
 import { Segmented } from "../components/ui/Segmented";
-import { Switch } from "../components/ui/Switch";
 import { withDays } from "../lib/feedDays";
 import { collapseMirrors } from "../lib/feedMirrors";
 import { feedText } from "../lib/feedText";
@@ -19,10 +18,10 @@ import { TONE_DOT, type Tone } from "../lib/states";
 import { hhmmss } from "../lib/time";
 import { subscribe } from "../live/useEvents";
 
+/** Interrupts still land under All; they no longer get a filter of their own. */
 const KINDS: { value: FeedKind; label: string }[] = [
   { value: "all", label: "All" },
   { value: "matches", label: "Matches" },
-  { value: "interrupts", label: "Interrupts" },
   { value: "errors", label: "Errors" },
 ];
 
@@ -34,7 +33,9 @@ const EMPTY: Record<FeedKind, string> = {
 };
 
 const INITIAL_LIMIT = 200;
-const FOLLOW_SLACK_PX = 40; // a nudge of the wheel is not "I want to read back"
+/** Lines shown at first and added by each Show older. The list grows the page rather than
+ * scrolling inside a box of its own, so it starts short. */
+export const FEED_PAGE = 14;
 /** A long session writes thousands of lines; the reader scrolls back a screen or two, not
  * a whole afternoon, so the list keeps the newest 500 and lets the rest go. */
 const MAX_RECORDS = 500;
@@ -68,102 +69,103 @@ export function appendRecord(
   return { session, records: [...prev.records, record].slice(-MAX_RECORDS) };
 }
 
+/** One drawn line and the instance it came from. */
+type Row = FeedRecord & { instance: string; session: string | null };
+
+export interface FeedProps {
+  /** One name for an instance's own feed, every name for the board's. */
+  names: string[];
+  title?: string;
+}
+
 /**
- * This session's narration. History comes from the API once per chip; everything after
- * that arrives on the event stream and is written into the cache for All AND for the
- * record's own chip, so switching chips never loses a line and the session panel's
- * interrupt count (task 11) stays live off the All entry without a second subscription.
- * Only a chip that has already loaded is written to, though: see the stream handler.
+ * This session's narration, for one instance or several. History comes from the API once
+ * per filter and instance; everything after that arrives on the event stream and is
+ * written into the cache for All AND for the record's own filter, so switching filters
+ * never loses a line. Only a filter that has already loaded is written to, though: see
+ * the stream handler.
  *
- * What is drawn is the list minus the narration mirrors (lib/feedMirrors.ts). Those
- * records stay in the cache, so every count that reads them is unchanged.
+ * What is drawn is the list minus the narration mirrors (lib/feedMirrors.ts), newest
+ * first, merged across instances by time. Those records stay in the cache, so every count
+ * that reads them is unchanged.
  */
-export function Feed({ name, session }: { name: string; session: string | null }) {
+export function Feed({ names, title = "Feed" }: FeedProps) {
   const client = useQueryClient();
   const [kind, setKind] = useState<FeedKind>("all");
-  const [follow, setFollow] = useState(true);
-  const listRef = useRef<HTMLDivElement | null>(null);
+  const [limit, setLimit] = useState(FEED_PAGE);
 
-  const query = useQuery({
-    queryKey: queryKeys.feed(name, kind),
-    queryFn: () => getFeed(name, kind, INITIAL_LIMIT),
+  const queries = useQueries({
+    queries: names.map((name) => ({
+      queryKey: queryKeys.feed(name, kind),
+      queryFn: () => getFeed(name, kind, INITIAL_LIMIT),
+    })),
   });
 
+  const watched = names.join("\n");
   useEffect(
     () =>
       subscribe("feed", (payload: unknown) => {
         const event = payload as FeedEvent;
-        if (event.instance !== name) return;
-        // "other" has no chip of its own, so those lines land under All alone.
+        if (!watched.split("\n").includes(event.instance)) return;
+        // "other" has no filter of its own, so those lines land under All alone.
         const targets: FeedKind[] =
           event.record.category === "other" ? ["all"] : ["all", event.record.category];
         for (const target of targets) {
-          const key = queryKeys.feed(name, target);
-          // A chip nobody has opened is left alone. Seeding it here would leave a
+          const key = queryKeys.feed(event.instance, target);
+          // A filter nobody has opened is left alone. Seeding it here would leave a
           // one-line list that setQueryData keeps marking fresh on every append, so the
-          // chip would never fetch its own history; that fetch carries this record anyway.
+          // filter would never fetch its own history; that fetch carries this record anyway.
           if (client.getQueryData(key) === undefined) continue;
           client.setQueryData<FeedResponse>(key, (prev) =>
             appendRecord(prev, event.session, event.record),
           );
         }
       }),
-    [client, name],
+    [client, watched],
   );
 
-  const records = query.data?.records ?? [];
-  const shown = collapseMirrors(records);
-  const active = query.data?.session ?? session;
+  const failed = queries.find((q) => q.isError);
+  const pending = queries.some((q) => q.isPending);
+  const rows: Row[] = queries
+    .flatMap((q, i) =>
+      collapseMirrors(q.data?.records ?? []).map((record) => ({
+        ...record,
+        instance: names[i] ?? "",
+        session: q.data?.session ?? null,
+      })),
+    )
+    // Newest first. Stamps are local ISO strings, so they sort as text; seq breaks a tie
+    // inside one session file.
+    .sort((a, b) => (a.ts === b.ts ? b.seq - a.seq : a.ts < b.ts ? 1 : -1));
+  const shown = rows.slice(0, limit);
+  const many = names.length > 1;
 
-  useEffect(() => {
-    const el = listRef.current;
-    if (el !== null && follow) el.scrollTop = el.scrollHeight;
-  }, [shown.length, follow, kind]);
-
-  const onScroll = () => {
-    const el = listRef.current;
-    if (el === null || !follow) return;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight > FOLLOW_SLACK_PX) setFollow(false);
+  const choose = (next: FeedKind) => {
+    setKind(next);
+    setLimit(FEED_PAGE);
   };
 
   return (
-    <section className="rounded-[10px] border border-line bg-panel p-3">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="text-[13px] font-semibold">Feed</h2>
-        <Segmented
-          label="Feed filter"
-          value={kind}
-          options={KINDS}
-          onChange={(next) => setKind(next)}
-        />
-        <div className="ml-auto">
-          <Switch
-            checked={follow}
-            onChange={setFollow}
-            label="Follow"
-            describedBy={`${name}-follow-help`}
-          />
-          <p id={`${name}-follow-help`} className="text-[11px] text-muted">
-            Scrolling up turns this off.
-          </p>
-        </div>
+    <section className="flex flex-col gap-2 p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-[13px] font-semibold">{title}</h2>
+        <Segmented label="Feed filter" value={kind} options={KINDS} onChange={choose} />
       </div>
-      {query.isError ? (
-        <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
-      ) : query.isPending ? (
+      {failed !== undefined ? (
+        <ErrorBlock error={failed.error} onRetry={() => void failed.refetch()} />
+      ) : pending ? (
         <PanelSkeleton label="the feed" rows={5} bare />
-      ) : shown.length === 0 ? (
-        <p className="p-2 text-[13px] text-muted">{EMPTY[kind]}</p>
+      ) : rows.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-3 py-1">
+          <p className="text-[13px] text-muted">{EMPTY[kind]}</p>
+          {kind === "all" ? null : (
+            <Button variant="secondary" size="sm" onClick={() => choose("all")}>
+              Show all
+            </Button>
+          )}
+        </div>
       ) : (
-        <div
-          ref={listRef}
-          onScroll={onScroll}
-          data-testid="feed-list"
-          role="log"
-          aria-live="polite"
-          aria-relevant="additions"
-          className="max-h-[min(60vh,640px)] overflow-y-auto"
-        >
+        <div data-testid="feed-list" role="log" aria-live="polite" aria-relevant="additions">
           <ul>
             {withDays(shown, new Date().toISOString()).map((item) => {
               if (item.kind === "day") {
@@ -177,7 +179,10 @@ export function Feed({ name, session }: { name: string; session: string | null }
               const line = feedText(record);
               const word = TONE_WORD[line.tone];
               return (
-                <li key={feedKey(active, record)} className="flex items-baseline gap-2 py-[3px]">
+                <li
+                  key={`${record.instance}:${feedKey(record.session, record)}`}
+                  className="flex items-baseline gap-2 py-[3px]"
+                >
                   <span
                     title={dateTime(record.ts)}
                     className="font-mono text-[11px] tabular-nums text-muted"
@@ -188,6 +193,13 @@ export function Feed({ name, session }: { name: string; session: string | null }
                     aria-hidden="true"
                     className={`h-[6px] w-[6px] shrink-0 rounded-full ${TONE_DOT[line.tone]}`}
                   />
+                  {/* On the board several instances share one list, so each line says
+                      whose it is. */}
+                  {many ? (
+                    <span className="w-[72px] shrink-0 truncate text-[12px] text-muted">
+                      {record.instance}
+                    </span>
+                  ) : null}
                   <span className="text-[13px]">
                     {word !== undefined && <b className="font-semibold">{word}</b>}
                     {word !== undefined && " "}
@@ -197,13 +209,16 @@ export function Feed({ name, session }: { name: string; session: string | null }
               );
             })}
           </ul>
-          {!follow && (
-            <div className="sticky bottom-0 flex justify-center pb-1">
-              <Button variant="secondary" size="sm" onClick={() => setFollow(true)}>
-                Jump to latest
+          {rows.length > shown.length ? (
+            <div className="mt-2 flex items-center gap-3 border-t border-line pt-3">
+              <Button variant="secondary" size="sm" onClick={() => setLimit((n) => n + FEED_PAGE)}>
+                Show older
               </Button>
+              <span className="t-figure text-[12px] text-muted">
+                {shown.length} of {rows.length}
+              </span>
             </div>
-          )}
+          ) : null}
         </div>
       )}
     </section>

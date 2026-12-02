@@ -1,16 +1,20 @@
 /**
- * One instance, at /instances/:name. There is no per-instance GET on the API, so the
- * page reads the fleet list through useInstances and picks its own row out of it. That
- * hook carries the 15 s visible poll, and App's "instance" handler invalidates the same
- * key, so the header, the session figures and today's numbers all follow a state change
- * without this page holding any state of its own.
+ * One instance: at /instances/:name, and at / when the farm has exactly one. There is no
+ * per-instance GET on the API, so the page reads the fleet list through useInstances and
+ * picks its own row out of it. That hook carries the 15 s visible poll, and App's
+ * "instance" handler invalidates the same key, so the header, the session line and
+ * today's numbers all follow a state change without this page holding any state of its
+ * own.
+ *
+ * Two columns from 1100 px: the screen and the feed on the left, today's figures and the
+ * plans on the right. Below that it is one column, reordered so the figures sit right
+ * under the screen. Regions meet on hairlines, edge to edge.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
 
 import { ApiError } from "../api/client";
-import { getFeed } from "../api/feed";
 import {
   restartInstance,
   retryInstance,
@@ -27,13 +31,15 @@ import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { ErrorBlock } from "../components/ui/ErrorBlock";
 import { PanelSkeleton } from "../components/ui/PanelSkeleton";
 import { StateChip } from "../components/ui/StateChip";
-import { phaseLabel } from "../lib/states";
+import { RecentList } from "../home/RecentList";
+import { TodayKpis } from "../home/TodayKpis";
+import { plural, signed } from "../lib/format";
+import { duration } from "../lib/time";
 import { failureMessage, toast } from "../lib/toast";
 import { FarmPlan } from "./FarmPlan";
 import { Feed } from "./Feed";
 import { LiveScreen } from "./LiveScreen";
 import { Schedule } from "./Schedule";
-import { SessionPanel } from "./SessionPanel";
 
 /** Stop, Restart and Retry only mean something in some states (brief section 9). */
 const NOT_RUNNING: ReadonlySet<InstanceState> = new Set<InstanceState>([
@@ -42,14 +48,25 @@ const NOT_RUNNING: ReadonlySet<InstanceState> = new Set<InstanceState>([
   "offline",
 ]);
 
-/** The jump bar's four stops, in the page's own order. The feed has no stop of its own:
- * it sits under the live screen, which Watch already reaches. */
-const JUMPS: { id: string; label: string }[] = [
-  { id: "watch", label: "Watch" },
-  { id: "session", label: "Session" },
-  { id: "plan", label: "Plan" },
-  { id: "schedule", label: "Schedule" },
-];
+/** A region of the page: a hairline under it, and on a phone its place in the one column. */
+const REGION = "border-b border-line";
+
+/** "This session: 34 games, +67, 1 h 17 min", summed over the instances that have one. */
+export function sessionLine(instances: InstancePayload[]): string {
+  const live = instances.filter((inst) => inst.session !== null);
+  if (live.length === 0) return "No session yet";
+  let games = 0;
+  let trophies = 0;
+  let minutes = 0;
+  for (const inst of live) {
+    games += inst.games_played ?? 0;
+    const start = inst.session?.start_trophies ?? null;
+    const last = inst.session?.last_trophies ?? null;
+    if (start !== null && last !== null) trophies += last - start;
+    minutes = Math.max(minutes, inst.session?.minutes_elapsed ?? 0);
+  }
+  return `This session: ${plural(games, "game")}, ${signed(trophies)}, ${duration(minutes)}`;
+}
 
 function Header({ inst, onDone }: { inst: InstancePayload; onDone: () => void }) {
   const client = useQueryClient();
@@ -79,75 +96,55 @@ function Header({ inst, onDone }: { inst: InstancePayload; onDone: () => void })
     done();
   };
   return (
-    <header className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="text-[28px] leading-none font-semibold">{inst.name}</h1>
-        <StateChip state={inst.state} />
-        <span className="text-[12px] text-muted">{phaseLabel(inst.phase)}</span>
-        <div className="ml-auto flex items-center gap-2">
+    <header className={`flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 ${REGION}`}>
+      <h1 className="text-[17px] leading-none font-semibold">{inst.name}</h1>
+      <StateChip state={inst.state} />
+      <div className="ml-auto flex flex-wrap items-center gap-2">
+        <span className="text-[13px] text-muted">{sessionLine([inst])}</span>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={!stoppable}
+          disabledReason="Already stopped"
+          onClick={() => {
+            void run(settled(stopInstance(inst.name)), () => {
+              toast(`Stopping ${inst.name} after this match`, {
+                undo: async () => {
+                  await settled(startInstance(inst.name));
+                  onDone();
+                },
+              });
+            });
+          }}
+        >
+          Stop
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => setConfirmRestart(true)}>
+          Restart
+        </Button>
+        {/* The raw PNG, for a closer look or a copied URL; the live screen has its own
+            Refresh and Full size controls under the frame. A button rather than a link,
+            so the header is one control shape all the way across. */}
+        <Button
+          variant="quiet"
+          size="sm"
+          onClick={() => {
+            window.open(screenshotUrl(inst.name), "_blank", "noopener");
+          }}
+        >
+          Screenshot
+        </Button>
+        {inst.state === "offline" ? (
           <Button
             variant="secondary"
             size="sm"
-            disabled={!stoppable}
-            disabledReason="Already stopped"
             onClick={() => {
-              void run(settled(stopInstance(inst.name)), () => {
-                toast(`Stopping ${inst.name} after this match`, {
-                  undo: async () => {
-                    await settled(startInstance(inst.name));
-                    onDone();
-                  },
-                });
-              });
+              void run(retryInstance(inst.name), () => toast(`Retrying ${inst.name} now`));
             }}
           >
-            Stop
+            Retry now
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => setConfirmRestart(true)}>
-            Restart
-          </Button>
-          {/* The raw PNG, for a closer look or a copied URL; LiveScreen has its own
-              Refresh and Full size controls inside the frame. A button rather than a
-              link, so the header is one control shape all the way across. */}
-          <Button
-            variant="quiet"
-            size="sm"
-            onClick={() => {
-              window.open(screenshotUrl(inst.name), "_blank", "noopener");
-            }}
-          >
-            Screenshot
-          </Button>
-          {inst.state === "offline" ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                void run(retryInstance(inst.name), () => toast(`Retrying ${inst.name} now`));
-              }}
-            >
-              Retry now
-            </Button>
-          ) : null}
-        </div>
-      </div>
-      {/* Row two: the facts that identify the instance rather than describe its state.
-          Every one of them is a bare token on its own, so every one of them is labelled. */}
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
-        {inst.player_tag === "" ? null : (
-          <span>
-            Player tag{" "}
-            <span data-private className="font-mono">
-              {inst.player_tag}
-            </span>
-          </span>
-        )}
-        <span>
-          ADB port <span className="font-mono tabular-nums">{inst.adb_port}</span>
-        </span>
-        <span>
-          Data folder <span className="font-mono">instances/{inst.name}</span>
-        </span>
+        ) : null}
       </div>
       <ConfirmDialog
         open={confirmRestart}
@@ -167,18 +164,12 @@ function Header({ inst, onDone }: { inst: InstancePayload; onDone: () => void })
   );
 }
 
-export function Instance() {
-  const { name = "" } = useParams();
+export function InstanceView({ name }: { name: string }) {
   const client = useQueryClient();
   const fleet = useInstances();
   const stats = useQuery({
     queryKey: queryKeys.statsToday(name),
     queryFn: () => getStatsToday(name),
-  });
-  // The same key the Feed component fills, so its SSE appends keep these two counts live.
-  const feed = useQuery({
-    queryKey: queryKeys.feed(name, "all"),
-    queryFn: () => getFeed(name, "all", 200),
   });
   const refresh = () => {
     void client.invalidateQueries({ queryKey: queryKeys.instances() });
@@ -191,51 +182,56 @@ export function Instance() {
   const inst = fleet.data.find((row) => row.name === name);
   if (inst === undefined) return <ErrorBlock error={new ApiError(404, "No instance by that name. Open Fleet to pick one.")} />;
 
-  const records = feed.data?.records ?? [];
-  const interrupts = records.filter((r) => r.category === "interrupts").length;
-  const stopAt = [...records].reverse().find((r) => r.event === "stop")?.ts ?? null;
-
+  const summary = stats.data?.summary;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col">
       <Header inst={inst} onDone={refresh} />
-      {/* One column below 1100 px is a long scroll, so the four panels worth jumping to
-          get plain anchors. The browser does the scrolling and the keyboard reaches them
-          for free: no active state to track and no scroll listener to keep in step. */}
-      <nav
-        aria-label="Jump to a panel"
-        className="sticky top-0 z-10 -mx-1 flex gap-4 border-b border-line bg-panel px-1 py-2 text-[12px] min-[1100px]:hidden"
-      >
-        {JUMPS.map((jump) => (
-          <a key={jump.id} href={`#${jump.id}`} className="text-muted hover:text-text">
-            {jump.label}
-          </a>
-        ))}
-      </nav>
-      <div className="grid grid-cols-1 gap-4 min-[1100px]:grid-cols-[3fr_2fr]">
-        <div className="flex flex-col gap-4">
-          {/* scroll-mt keeps the sticky bar off the heading it has just jumped to. */}
-          <div id="watch" className="scroll-mt-12">
-            <LiveScreen name={inst.name} />
+      {/* DOM order is the desktop's two columns; on a phone the columns dissolve into
+          one and `order` puts today's figures and the plan above the feed. */}
+      <div className="flex flex-col min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,62fr)_minmax(0,38fr)]">
+        <div className="contents min-[1100px]:flex min-[1100px]:flex-col min-[1100px]:border-r min-[1100px]:border-line">
+          <div className={`order-1 ${REGION}`}>
+            <LiveScreen name={inst.name} state={inst.state} phase={inst.phase} />
           </div>
-          <Feed name={inst.name} session={inst.session?.session ?? null} />
+          <div className="order-4 border-b border-line min-[1100px]:border-b-0">
+            <Feed names={[inst.name]} />
+          </div>
         </div>
-        <div className="flex flex-col gap-4">
-          <div id="session" className="scroll-mt-12">
-            <SessionPanel
-              inst={inst}
-              avgPlacement={stats.data?.summary.avg_placement ?? null}
-              interrupts={interrupts}
-              stopAt={stopAt}
-            />
-          </div>
-          <div id="plan" className="scroll-mt-12">
+        <div className="contents min-[1100px]:flex min-[1100px]:flex-col">
+          <section className={`order-2 flex flex-col gap-3 p-4 ${REGION}`}>
+            <h2 className="text-[13px] font-semibold">Today</h2>
+            {stats.isError ? (
+              <ErrorBlock error={stats.error} onRetry={() => void stats.refetch()} />
+            ) : (
+              <TodayKpis
+                figures={{
+                  games: inst.today.games,
+                  trophies: inst.today.trophies,
+                  avgPlacement: summary?.avg_placement ?? null,
+                  hours: summary?.hours_farmed ?? 0,
+                  disconnects: inst.session?.disconnect_count ?? 0,
+                  series: stats.data?.series ?? [],
+                }}
+              />
+            )}
+          </section>
+          <div className={`order-3 ${REGION}`}>
             <FarmPlan name={inst.name} />
           </div>
-          <div id="schedule" className="scroll-mt-12">
+          <div className={`order-5 ${REGION}`}>
             <Schedule name={inst.name} />
+          </div>
+          <div className="order-6">
+            <RecentList rows={stats.data?.recent ?? []} />
           </div>
         </div>
       </div>
     </div>
   );
+}
+
+/** The routed page: the name comes from the URL. */
+export function Instance() {
+  const { name = "" } = useParams();
+  return <InstanceView name={name} />;
 }

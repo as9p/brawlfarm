@@ -19,7 +19,7 @@ import { createQueryClient, queryKeys } from "./api/queries";
 import { getSettings } from "./api/settings";
 import { Toaster } from "./components/ui/Toast";
 import { Kit } from "./dev/Kit";
-import { Fleet } from "./fleet/Fleet";
+import { Home } from "./home/Home";
 import { Instance } from "./instance/Instance";
 import { onReconnect, subscribe } from "./live/useEvents";
 import { Settings } from "./settings/Settings";
@@ -99,7 +99,7 @@ function ShellRoutes() {
   return (
     <Shell>
       <Routes>
-        <Route path="/" element={<Fleet />} />
+        <Route path="/" element={<Home />} />
         <Route path="/instances/:name" element={<Instance />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/calibration" element={<Calibration />} />
