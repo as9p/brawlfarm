@@ -16,7 +16,13 @@ import { ConnectionLine } from "./ConnectionLine";
 import { Rail, TabBar } from "./Rail";
 
 /** First path segments whose pages run edge to edge: "" is home. */
-const FLUSH_SECTIONS: ReadonlySet<string> = new Set(["", "instances", "stats", "settings"]);
+const FLUSH_SECTIONS: ReadonlySet<string> = new Set([
+  "",
+  "instances",
+  "stats",
+  "settings",
+  "calibration",
+]);
 
 export interface ShellProps {
   children: ReactNode;

@@ -1,5 +1,5 @@
 /**
- * The five steps of the wizard: a numbered column to the left of the content at 1000 px and
+ * The five steps of the wizard: a numbered column to the left of the content at 820 px and
  * up, and a row of numbers above it below that. The label is always in the markup, only
  * hidden from the eye in the narrow layout, so the name a screen reader reads is the step's
  * name at every width and never a bare digit.
@@ -21,7 +21,7 @@ export interface StepRailProps {
 
 export function StepRail({ index, done, onGo }: StepRailProps) {
   return (
-    <ol className="flex justify-center gap-1 min-[1000px]:flex-col min-[1000px]:justify-start">
+    <ol className="flex justify-center gap-1 min-[820px]:flex-col min-[820px]:justify-start">
       {SETUP_STEPS.map((step, at) => {
         const here = at === index;
         const reachable = at <= index;
@@ -32,7 +32,7 @@ export function StepRail({ index, done, onGo }: StepRailProps) {
               disabled={!reachable}
               aria-current={here ? "step" : undefined}
               onClick={() => onGo(step.id)}
-              className={`inline-flex w-full items-center gap-2 whitespace-nowrap rounded-[6px] px-2 py-1.5 text-left text-[13px] press disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`inline-flex w-full items-center gap-2 whitespace-nowrap rounded-[6px] px-2 py-2 text-left text-[13px] press disabled:cursor-not-allowed disabled:opacity-50 ${
                 here ? "bg-panel-2 text-accent" : "text-muted hover:text-text"
               }`}
             >
@@ -44,7 +44,7 @@ export function StepRail({ index, done, onGo }: StepRailProps) {
               >
                 {done[step.id] ? <Check aria-hidden="true" size={16} strokeWidth={1.6} /> : at + 1}
               </span>
-              <span className="sr-only min-[1000px]:not-sr-only">{step.label}</span>
+              <span className="sr-only min-[820px]:not-sr-only">{step.label}</span>
             </button>
           </li>
         );

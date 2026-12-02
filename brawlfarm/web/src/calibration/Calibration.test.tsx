@@ -168,10 +168,43 @@ describe("Calibration", () => {
     mount();
     expect(await screen.findByText(CALIBRATION_INTRO)).toBeInTheDocument();
     expect(CALIBRATION_INTRO).toBe(
-      "This is what brawlfarm looks for on the screen. Green means it found the thing " +
-        "where it expects it. Nothing here changes settings; it helps you see why a step " +
-        "failed.",
+      "What brawlfarm looks for on the screen. Green means found where expected; nothing " +
+        "here changes settings.",
     );
+  });
+
+  it("lays out the header, the two-column body and the three bottom regions in order", async () => {
+    server();
+    mount();
+    const body = await screen.findByTestId("calibration-body");
+    const toolbar = screen.getByTestId("calibration-toolbar");
+    const header = screen.getByRole("heading", { level: 1, name: "Calibration" }).closest("header");
+    expect(header).not.toBeNull();
+    // Header, then toolbar, then body, then the band, in document order.
+    const band = screen.getByTestId("calibration-band");
+    const order = [header as Element, toolbar, body, band];
+    for (let i = 1; i < order.length; i += 1) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(within(toolbar).getByRole("button", { name: "Open calibration folder" })).toBeInTheDocument();
+    // The frame column comes first, the anchor table second.
+    expect(body.children[0]).toBe(screen.getByTestId("calibration-frame"));
+    expect(within(screen.getByTestId("calibration-anchors")).getByRole("heading", { level: 2 })).toHaveTextContent(
+      "What it looks for",
+    );
+    // Recorder, Observe and Thresholds, left to right.
+    expect(await within(band).findAllByRole("heading", { level: 2 })).toSatisfy((headings: HTMLElement[]) =>
+      headings.map((h) => h.textContent).join(",") === "Recorder,Observe,Thresholds",
+    );
+    // No region sits in a bordered card any more.
+    expect(band.querySelector(".rounded-\\[10px\\]")).toBeNull();
+  });
+
+  it("puts the frame age beside the screen chip", async () => {
+    server();
+    mount();
+    const frame = await screen.findByTestId("calibration-frame");
+    expect(await within(frame).findByText(/^Frame .+ ago$/)).toBeInTheDocument();
   });
 
   it("names the overlay control by outcome rather than by the drawing", async () => {
@@ -257,14 +290,18 @@ describe("Calibration", () => {
   it("asks for the first capture when there is no frame yet", async () => {
     server({ scoresStatus: 404 });
     mount();
-    // Twice: once where the frame would be, once as the anchor table's empty row.
+    // Once, where the frame would be; the anchor table beside it says only that it has
+    // nothing yet rather than repeating the sentence.
     await waitFor(() => {
       expect(
         screen.getAllByText(
           "Start Pie64 to see its screen. Matches appear once it sends the first picture.",
         ),
-      ).toHaveLength(2);
+      ).toHaveLength(1);
     });
+    expect(
+      within(screen.getByTestId("calibration-anchors")).getByText("Nothing yet."),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("overlay")).toBeNull();
   });
 

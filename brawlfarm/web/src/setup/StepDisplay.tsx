@@ -127,10 +127,12 @@ export function StepDisplay({ setup }: StepProps) {
         ))}
       </div>
 
-      <div className="mt-5 flex items-center gap-2">
+      <div className="mt-5 flex items-center gap-2 border-t border-line pt-4">
         <Button variant="secondary" onClick={back}>
           Back
         </Button>
+        {/* Secondary actions on the left, the primary one alone on the right. */}
+        <span aria-hidden="true" className="flex-1" />
         <Button
           variant="primary"
           disabled={!allOk}

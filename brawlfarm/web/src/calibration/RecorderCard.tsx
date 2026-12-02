@@ -59,7 +59,7 @@ export function RecorderCard({ instance, status, pending, onToggle }: RecorderCa
     : sessionClock(status.session);
 
   return (
-    <section className="flex flex-col gap-2 rounded-[10px] border border-line bg-panel p-3">
+    <section className="flex flex-col gap-2 p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[13px] font-semibold">Recorder</h2>
         <Switch

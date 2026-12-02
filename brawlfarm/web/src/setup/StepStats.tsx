@@ -132,13 +132,15 @@ export function StepStats({ setup }: StepProps) {
         </p>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <Button variant="secondary" onClick={back}>
           Back
         </Button>
         <Button variant="quiet" size="sm" onClick={skip}>
           Skip for now
         </Button>
+        {/* Secondary actions on the left, the primary one alone on the right. */}
+        <span aria-hidden="true" className="flex-1" />
         <Button variant="primary" onClick={next}>
           Continue
         </Button>
