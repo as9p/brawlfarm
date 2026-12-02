@@ -135,9 +135,30 @@ describe("FarmPlan", () => {
     // A queued brawler the roster has not answered for reads Not yet, never none.
     expect(screen.getByText("PIPER").closest("li")?.textContent).toBe("PIPERNot yet");
     expect(screen.queryByTestId("plan-roster")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Show all brawlers" }));
+    await userEvent.click(screen.getByRole("button", { name: "All brawlers" }));
     const rows = screen.getByTestId("plan-roster").querySelectorAll("li");
     expect([...rows].map((li) => li.textContent)).toEqual(["NORI812", "SHELLY615", "TARA540"]);
+  });
+
+  it("names only the next two brawlers in the queue", async () => {
+    mount(makePlan({ queue: ["TARA", "PIPER", "COLT"] }));
+    renderWithProviders(<FarmPlan name="Pie64" />);
+    expect(await screen.findByText("TARA")).toBeInTheDocument();
+    expect(screen.getByText("PIPER")).toBeInTheDocument();
+    expect(screen.queryByText("COLT")).not.toBeInTheDocument();
+  });
+
+  it("keeps the help sentences off the page and on the controls they describe", async () => {
+    mount();
+    renderWithProviders(<FarmPlan name="Pie64" />);
+    const toggle = await screen.findByRole("switch", { name: "Pick quest brawlers" });
+    const help = document.getElementById(String(toggle.getAttribute("aria-describedby")));
+    expect(help).toHaveClass("sr-only");
+    const fallback = screen.getByRole("switch", { name: "Maxed fallback" });
+    expect(
+      document.getElementById(String(fallback.getAttribute("aria-describedby"))),
+    ).toHaveClass("sr-only");
+    expect(screen.queryByText("Whole numbers, in trophies.")).not.toBeInTheDocument();
   });
 
   it("explains a missing roster in the words the reader can act on", async () => {
@@ -331,7 +352,7 @@ describe("FarmPlan", () => {
     // One for the current brawler, one per queue row.
     expect(screen.getAllByTestId("brawler-icon")).toHaveLength(3);
 
-    await userEvent.click(screen.getByRole("button", { name: "Show all brawlers" }));
+    await userEvent.click(screen.getByRole("button", { name: "All brawlers" }));
     // Plus one per roster row.
     expect(screen.getAllByTestId("brawler-icon")).toHaveLength(5);
   });
@@ -392,11 +413,11 @@ describe("FarmPlan", () => {
   it("announces the roster toggle and the list it opens", async () => {
     mount();
     renderWithProviders(<FarmPlan name="Pie64" />);
-    const toggle = await screen.findByRole("button", { name: "Show all brawlers" });
+    const toggle = await screen.findByRole("button", { name: "All brawlers" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(toggle).toHaveAttribute("aria-controls", "plan-roster");
     await userEvent.click(toggle);
-    expect(screen.getByRole("button", { name: "Hide all brawlers" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "All brawlers" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -406,7 +427,7 @@ describe("FarmPlan", () => {
   it("caps a long roster, lifts the cap on request, and filters by name", async () => {
     mount(makePlan({ roster: LONG_ROSTER, queue: [] }));
     renderWithProviders(<FarmPlan name="Pie64" />);
-    await userEvent.click(await screen.findByRole("button", { name: "Show all brawlers" }));
+    await userEvent.click(await screen.findByRole("button", { name: "All brawlers" }));
     expect(screen.getByTestId("plan-roster").querySelectorAll("li")).toHaveLength(12);
 
     await userEvent.click(screen.getByRole("button", { name: "Show all 15" }));
@@ -475,6 +496,39 @@ describe("FarmPlan goal debounce", () => {
 
 /** A pending debounce belongs to the box it was typed into. When that box goes away the
  * write goes with it, so the worker never holds a setting the panel has stopped showing. */
+describe("FarmPlan compact goal", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    resetToasts();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("saves the inline goal through the same plan PUT as before", async () => {
+    const calls = mount();
+    renderWithProviders(<FarmPlan name="Pie64" />);
+    await tick(0);
+    const goal = screen.getByLabelText("Goal");
+    // The box sits in the mode row with no help line under it, and puts() only counts
+    // PUTs to the plan route, so this is the same request the full editor sent.
+    expect(goal).not.toHaveAttribute("aria-describedby");
+    keystroke(goal, "1200");
+    await tick(500);
+    expect(puts(calls)).toEqual([
+      {
+        mode: "ladder",
+        prestige_start: "highest",
+        goal_trophies: 1200,
+        maxed_fallback: null,
+        quest_aware: false,
+      },
+    ]);
+  });
+});
+
 describe("FarmPlan pending writes", () => {
   beforeEach(() => {
     vi.useFakeTimers();

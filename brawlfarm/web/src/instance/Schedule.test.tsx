@@ -44,7 +44,39 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The controls that act right now sit behind the Run now disclosure, closed by default. */
+async function openRunNow(): Promise<void> {
+  fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+}
+
 describe("Schedule", () => {
+  it("keeps Run for, Start and Draw new sessions behind a closed Run now", async () => {
+    mount();
+    renderWithProviders(<Schedule name="Pie64" />);
+    const toggle = await screen.findByRole("button", { name: "Run now" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByLabelText("Run for")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Draw new sessions" })).toBeNull();
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const region = document.getElementById(String(toggle.getAttribute("aria-controls")));
+    expect(region).not.toBeNull();
+    expect(within(region as HTMLElement).getByLabelText("Run for")).toBeInTheDocument();
+    expect(within(region as HTMLElement).getByRole("button", { name: "Start" })).toBeInTheDocument();
+    expect(
+      within(region as HTMLElement).getByRole("button", { name: "Draw new sessions" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers Run now on a day with nothing drawn, where a new draw matters most", async () => {
+    mount(makeSchedule({ sessions: [] }));
+    renderWithProviders(<Schedule name="Pie64" />);
+    await openRunNow();
+    expect(screen.getByRole("button", { name: "Draw new sessions" })).toBeInTheDocument();
+    expect(screen.queryByTestId("schedule-legend")).toBeNull();
+  });
   it("turns the schedule off and says so", async () => {
     const calls = mount();
     renderWithProviders(<Schedule name="Pie64" />);
@@ -59,6 +91,7 @@ describe("Schedule", () => {
   it("runs for a number of hours from the row", async () => {
     const calls = mount();
     renderWithProviders(<Schedule name="Pie64" />);
+    await openRunNow();
     const hours = await screen.findByLabelText("Run for");
     expect(hours).toHaveAttribute("step", "0.5");
     await userEvent.clear(hours);
@@ -74,6 +107,7 @@ describe("Schedule", () => {
   it("keeps Start out of reach below the half hour the field asks for", async () => {
     const calls = mount();
     renderWithProviders(<Schedule name="Pie64" />);
+    await openRunNow();
     const hours = await screen.findByLabelText("Run for");
     expect(hours).toHaveAttribute("min", "0.5");
 
@@ -99,6 +133,7 @@ describe("Schedule", () => {
       throw new Error(`unstubbed request: ${url}`);
     });
     renderWithProviders(<Schedule name="Pie64" />);
+    await openRunNow();
     await userEvent.click(await screen.findByRole("button", { name: "Start" }));
     // The success toast never fires, so the failure is the only line on screen.
     await waitFor(() => {
@@ -235,6 +270,7 @@ describe("Schedule", () => {
       "Running now",
       "Later today",
       "Now",
+      "Times are local.",
     ]);
     expect(screen.getByText("Times are local.")).toBeInTheDocument();
   });
@@ -254,6 +290,7 @@ describe("Schedule", () => {
   it("explains Run for and holds Start back outside half an hour to 12 hours", async () => {
     mount();
     renderWithProviders(<Schedule name="Pie64" />);
+    await openRunNow();
     const hours = await screen.findByLabelText("Run for");
     expect(hours).toHaveAttribute("max", "12");
     expect(hours).toHaveAttribute("inputmode", "decimal");
@@ -273,6 +310,7 @@ describe("Schedule", () => {
   it("says nothing about the range for an empty box and still holds Start back", async () => {
     mount();
     renderWithProviders(<Schedule name="Pie64" />);
+    await openRunNow();
     const hours = await screen.findByLabelText("Run for");
 
     fireEvent.change(hours, { target: { value: "" } });
@@ -300,6 +338,7 @@ describe("Schedule", () => {
       throw new Error(`unstubbed request: ${url}`);
     }).calls;
     renderWithProviders(<Schedule name="Pie64" />);
+    await openRunNow();
     const start = await screen.findByRole("button", { name: "Start" });
 
     // fireEvent rather than userEvent: the second click has to land while the first
@@ -330,6 +369,7 @@ describe("Schedule", () => {
       return jsonResponse(makeSchedule());
     }).calls;
     renderWithProviders(<Schedule name="Pie64" />);
+    await openRunNow();
     const draw = await screen.findByRole("button", { name: "Draw new sessions" });
 
     fireEvent.click(draw);
@@ -373,6 +413,7 @@ describe("Schedule redraw", () => {
     // which drains the queue with a real setTimeout that fake timers never run. The
     // panel's own fetch settles on the fake clock, so it needs a tick of its own.
     await tick(0);
+    fireEvent.click(screen.getByRole("button", { name: "Run now" }));
     expect(screen.getByRole("button", { name: "Draw new sessions" })).toBeInTheDocument();
     expect(countOf(calls, "GET", SCHEDULE)).toBe(1);
 
