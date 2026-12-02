@@ -111,6 +111,21 @@ export function Stats() {
     queryFn: () => getStats(range, scope),
     enabled: instancesQuery.isSuccess,
   });
+  // A narrowed view that came back empty asks once for all time, so a farm that has never
+  // played says so instead of offering a wider range that is just as empty. The default
+  // range is 7 days, so a fresh install lands here on its first visit.
+  const isNarrowView = range !== "all" || scope.length > 0;
+  const allTime = useQuery({
+    queryKey: queryKeys.stats("all", []),
+    queryFn: () => getStats("all", []),
+    enabled: isNarrowView && stats.data?.summary.games === 0,
+  });
+  const neverPlayed = isNarrowView ? allTime.data?.summary.games === 0 : true;
+  const waitingOnAllTime =
+    stats.data?.summary.games === 0 &&
+    isNarrowView &&
+    allTime.data === undefined &&
+    !allTime.isError;
   const connection = useQuery({
     queryKey: queryKeys.connection(),
     queryFn: getConnection,
@@ -202,9 +217,9 @@ export function Stats() {
       {/* Above the empty state on purpose: a missing token explains the empty page. The
           wrapper collapses when the strip has nothing to say. */}
       <div className="px-4 pt-3 empty:hidden">{strip}</div>
-      {stats.data === undefined ? (
+      {stats.data === undefined || waitingOnAllTime ? (
         <Skeleton />
-      ) : stats.data.summary.games === 0 && (range !== "all" || scope.length > 0) ? (
+      ) : stats.data.summary.games === 0 && !neverPlayed ? (
         // A narrowed view that came back empty says so and offers the widest one, rather
         // than claiming the farm has never played.
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px] text-muted">
