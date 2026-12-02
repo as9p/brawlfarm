@@ -306,3 +306,34 @@ def is_forced_gallery(screen: np.ndarray) -> bool:
         return False
     sign = vision.color_fraction(screen, _GALLERY_SIGN_REGION, _GALLERY_SIGN_LO, _GALLERY_SIGN_HI)
     return sign >= _GALLERY_SIGN_MIN_FRACTION
+
+
+# Forced DROP THE CLAW tutorial (live on Pie64, 1600x900, game 70.888, 2026-12-02): a still
+# claw-machine screen a login opened, with a joystick box bottom left and a clock button
+# bottom right. Taps on the button are ignored; only a press-and-hold drops the claw. Measured
+# on 34 claw frames against 9947 other frames (event captures plus every Pie64 recording):
+#   sky: light blue in two top bands either side of the claw. 0.81 (left, it has a darker
+#   edge) and 1.00 (right) on every claw frame, 0.21 and 0.25 at most elsewhere.
+#   teal: the joystick box face bottom left. 1.00 on the claw, 0.67 at most elsewhere. The
+#   right box is not used: the pointing hand covers part of it (0.44 on one frame).
+# With these thresholds: 32 of 32 claw frames kept in captures/claw-20261202, 0 false
+# positives on 22389 other 1600x900 frames (recordings, event captures, dataset frames).
+_CLAW_SKY_REGIONS = ((0, 0, 560, 330), (1060, 0, 1600, 330))
+_CLAW_SKY_LO = (90, 50, 220)
+_CLAW_SKY_HI = (110, 140, 255)
+_CLAW_SKY_MIN_FRACTION = 0.60
+_CLAW_TEAL_REGION = (330, 760, 500, 880)
+_CLAW_TEAL_LO = (75, 120, 150)
+_CLAW_TEAL_HI = (95, 255, 255)
+_CLAW_TEAL_MIN_FRACTION = 0.85
+
+
+def is_forced_claw(screen: np.ndarray) -> bool:
+    """True if the forced DROP THE CLAW tutorial is showing. Color-only, cheap enough for
+    every UNKNOWN frame on the way back to the menu. All three gates must pass. See _CLAW_*."""
+    for region in _CLAW_SKY_REGIONS:
+        sky = vision.color_fraction(screen, region, _CLAW_SKY_LO, _CLAW_SKY_HI)
+        if sky < _CLAW_SKY_MIN_FRACTION:
+            return False
+    teal = vision.color_fraction(screen, _CLAW_TEAL_REGION, _CLAW_TEAL_LO, _CLAW_TEAL_HI)
+    return teal >= _CLAW_TEAL_MIN_FRACTION
