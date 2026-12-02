@@ -26,12 +26,12 @@ describe("RecentGames", () => {
     expect(screen.getByRole("heading", { name: "Recent games" })).toBeInTheDocument();
     expect(screen.getAllByRole("columnheader").map((n) => n.textContent)).toEqual([
       "Time",
-      "Instance",
       "Brawler",
+      "Place",
+      "Trophies",
       "Mode",
       "Map",
-      "Placement",
-      "Trophies",
+      "Instance",
     ]);
   });
 
@@ -61,14 +61,14 @@ describe("RecentGames", () => {
       />,
     );
     const cells = screen.getAllByRole("row")[1].querySelectorAll("td");
-    expect(cells[2]).toHaveTextContent("Not recorded");
-    expect(cells[3]).toHaveTextContent("Not recorded");
+    expect(cells[1]).toHaveTextContent("Not recorded");
     expect(cells[4]).toHaveTextContent("Not recorded");
+    expect(cells[5]).toHaveTextContent("Not recorded");
     // A missing mode is muted like a missing map, not set as if it were a mode name.
-    expect(cells[3].querySelector("span")).toHaveClass("text-muted");
     expect(cells[4].querySelector("span")).toHaveClass("text-muted");
+    expect(cells[5].querySelector("span")).toHaveClass("text-muted");
     // A missing placement is the one blank cell.
-    expect(cells[5].textContent).toBe("");
+    expect(cells[2].textContent).toBe("");
     expect(screen.queryByText("none")).not.toBeInTheDocument();
   });
 
@@ -78,7 +78,7 @@ describe("RecentGames", () => {
     );
     renderWithProviders(<RecentGames rows={rows} range="today" />);
     const body = screen.getAllByRole("row").slice(1);
-    expect(body.map((row) => row.querySelectorAll("td")[5].textContent)).toEqual([
+    expect(body.map((row) => row.querySelectorAll("td")[2].textContent)).toEqual([
       "1st",
       "2nd",
       "3rd",
@@ -91,7 +91,7 @@ describe("RecentGames", () => {
   it("names the mode the way the game does", () => {
     renderWithProviders(<RecentGames rows={[game({ mode: "trioShowdown" })]} range="today" />);
     const cells = screen.getAllByRole("row")[1].querySelectorAll("td");
-    expect(cells[3]).toHaveTextContent("Trio Showdown");
+    expect(cells[4]).toHaveTextContent("Trio Showdown");
   });
 
   it("leaves a zero trophy change unsigned and says nothing was recorded for a null", () => {
@@ -102,10 +102,10 @@ describe("RecentGames", () => {
       />,
     );
     const rows = screen.getAllByRole("row");
-    const zero = rows[1].querySelectorAll("td")[6];
+    const zero = rows[1].querySelectorAll("td")[3];
     expect(zero).toHaveTextContent("0");
     expect(zero.textContent).not.toContain("+");
-    expect(rows[2].querySelectorAll("td")[6]).toHaveTextContent("Not recorded");
+    expect(rows[2].querySelectorAll("td")[3]).toHaveTextContent("Not recorded");
   });
 
   it("signs and tints the trophy change", () => {
@@ -145,7 +145,7 @@ describe("RecentGames", () => {
   it("keeps a Not recorded trophy cell on one line", () => {
     renderWithProviders(<RecentGames rows={[game({ trophy_change: null })]} range="today" />);
     const cells = screen.getAllByRole("row")[1].querySelectorAll("td");
-    expect(cells[6].className).toContain("whitespace-nowrap");
+    expect(cells[3].className).toContain("whitespace-nowrap");
   });
 
   it("says so when the range has no games", () => {

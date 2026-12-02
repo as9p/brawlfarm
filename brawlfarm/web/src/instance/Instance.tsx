@@ -51,7 +51,8 @@ const NOT_RUNNING: ReadonlySet<InstanceState> = new Set<InstanceState>([
 /** A region of the page: a hairline under it, and on a phone its place in the one column. */
 const REGION = "border-b border-line";
 
-/** "This session: 34 games, +67, 1 h 17 min", summed over the instances that have one. */
+/** "This session: 34 games, +67 trophies, 1 h 17 min", summed over the instances that have
+ * one. The unit is spelled out: a fresh session reads "0 games, 0, 2 min" without it. */
 export function sessionLine(instances: InstancePayload[]): string {
   const live = instances.filter((inst) => inst.session !== null);
   if (live.length === 0) return "No session yet";
@@ -65,7 +66,7 @@ export function sessionLine(instances: InstancePayload[]): string {
     if (start !== null && last !== null) trophies += last - start;
     minutes = Math.max(minutes, inst.session?.minutes_elapsed ?? 0);
   }
-  return `This session: ${plural(games, "game")}, ${signed(trophies)}, ${duration(minutes)}`;
+  return `This session: ${plural(games, "game")}, ${signed(trophies)} trophies, ${duration(minutes)}`;
 }
 
 function Header({ inst, onDone }: { inst: InstancePayload; onDone: () => void }) {

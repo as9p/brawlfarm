@@ -9,8 +9,10 @@
  *
  * Seven columns do not fit a phone, and none of them is droppable, so the table keeps a
  * minimum width of 720 px and scrolls sideways inside its own box rather than squeezing Map,
- * Placement and Trophies into nothing. No cell wraps either: "Not recorded" over two lines makes
- * its row twice the height of the rows around it.
+ * Place and Trophies into nothing. On a desk the table sits in a 380 px column, so Place
+ * and Trophies come right after Time and Brawler: the outcome shows without scrolling and
+ * the details (mode, map, instance) are what the scroll reveals. No cell wraps either:
+ * "Not recorded" over two lines makes its row twice the height of the rows around it.
  */
 import type { StatsGame, StatsRange } from "../api/types";
 import { BrawlerIcon } from "../components/ui/BrawlerIcon";
@@ -54,13 +56,6 @@ function columnsFor(range: StatsRange): Column<StatsGame>[] {
       render: (row) => formatMoment(row.t, range),
     },
     {
-      key: "instance",
-      label: "Instance",
-      mono: true,
-      width: "110px",
-      render: (row) => muted(row.instance),
-    },
-    {
       key: "brawler",
       label: "Brawler",
       render: (row) => (
@@ -71,18 +66,10 @@ function columnsFor(range: StatsRange): Column<StatsGame>[] {
       ),
     },
     {
-      key: "mode",
-      label: "Mode",
-      // Mute first and format second: modeName answers a phrase of its own for a missing
-      // mode, which muted would then draw as if it were a mode the game has.
-      render: (row) => (row.mode ? muted(modeName(row.mode)) : muted(null)),
-    },
-    { key: "map", label: "Map", render: (row) => muted(row.map) },
-    {
       key: "placement",
-      label: "Placement",
+      label: "Place",
       mono: true,
-      width: "84px",
+      width: "64px",
       render: (row) => (row.placement === null ? "" : ordinal(row.placement)),
     },
     {
@@ -100,6 +87,21 @@ function columnsFor(range: StatsRange): Column<StatsGame>[] {
           </span>
         );
       },
+    },
+    {
+      key: "mode",
+      label: "Mode",
+      // Mute first and format second: modeName answers a phrase of its own for a missing
+      // mode, which muted would then draw as if it were a mode the game has.
+      render: (row) => (row.mode ? muted(modeName(row.mode)) : muted(null)),
+    },
+    { key: "map", label: "Map", render: (row) => muted(row.map) },
+    {
+      key: "instance",
+      label: "Instance",
+      mono: true,
+      width: "110px",
+      render: (row) => muted(row.instance),
     },
   ];
 }
