@@ -11,8 +11,8 @@
  * minimum width of 720 px and scrolls sideways inside its own box rather than squeezing Map,
  * Place and Trophies into nothing. On a desk the table sits in a 380 px column, so Place
  * and Trophies come right after Time and Brawler: the outcome shows without scrolling and
- * the details (mode, map, instance) are what the scroll reveals. No cell wraps either: "Not recorded" over two lines makes
- * its row twice the height of the rows around it.
+ * the details (mode, map, instance) are what the scroll reveals. No cell wraps either:
+ * "Not recorded" over two lines makes its row twice the height of the rows around it.
  */
 import type { StatsGame, StatsRange } from "../api/types";
 import { BrawlerIcon } from "../components/ui/BrawlerIcon";
