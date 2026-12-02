@@ -141,3 +141,13 @@ def test_no_claw_leaves_the_ladder_alone(monkeypatch):
     c.phase_returning(SCREEN, State.UNKNOWN)
     assert c.holds == []
     assert c.unknown_clears == 1
+
+
+def test_recover_gives_a_relaunch_fresh_holds(monkeypatch):
+    c = _ctrl(monkeypatch)
+    for name in ("go_home", "force_stop", "launch_app", "screencap"):
+        monkeypatch.setattr(controller_mod.adb, name, lambda: None)
+    monkeypatch.setattr(Controller, "stop", lambda self, reason: None)
+    c._claw_rounds = config.CLAW_MAX_ROUNDS
+    c.recover("stuck_returning")
+    assert c._claw_rounds == 0

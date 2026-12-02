@@ -220,7 +220,7 @@ class Controller:
         # the in-match modal scan so it costs ~nothing on the playing hot path.
         self._ceremony_count = 0  # ceremony screens cleared in the current run cycle
         self._gallery_rounds = 0  # forced-gallery cannon taps this session, never reset
-        self._claw_rounds = 0  # forced-claw button holds this session, never reset
+        self._claw_rounds = 0  # forced-claw button holds since the last launch or recover()
         self._playing_modal_i = 0  # in-match iteration counter for the modal scan
         self._blind_since: float | None = None  # playing without an IN_MATCH frame since
         self._blind_reported = False  # that stretch already logged as blind_playing
@@ -534,7 +534,7 @@ class Controller:
             return
         # The forced DROP THE CLAW tutorial (live on Pie64, 2026-12-02). Its button ignores
         # taps, so the drop tap-through below never cleared it and the worker looped
-        # recover("stuck_returning") for seven hours. Bounded by CLAW_MAX_ROUNDS per session.
+        # recover("stuck_returning") for seven hours. Bounded by CLAW_MAX_ROUNDS per game launch.
         if states.is_forced_claw(screen) and self._claw_rounds < config.CLAW_MAX_ROUNDS:
             self.handle_forced_claw(screen)
             self.unknown_clears = 0
@@ -1686,7 +1686,7 @@ class Controller:
         """The forced DROP THE CLAW tutorial: only a press-and-hold on its clock button drops
         the claw (taps are ignored). One hold per loop pass, so each follows a fresh
         is_forced_claw check. The first hold saves the screen for the event log.
-        phase_returning holds the per-session cap, config.CLAW_MAX_ROUNDS."""
+        phase_returning holds the cap, config.CLAW_MAX_ROUNDS; recover() resets it."""
         self._claw_rounds += 1
         n = self._claw_rounds
         if n == 1:
@@ -1860,6 +1860,7 @@ class Controller:
         except Exception as e:
             self.dl.event("recover_error", err=str(e))
         self._ceremony_count = 0  # relaunched -> fresh ceremony budget; MAX_RECOVERY is the bound
+        self._claw_rounds = 0  # relaunched -> fresh claw holds; MAX_RECOVERY is the bound
         self.last_change = time.monotonic()
         self.set_phase("returning")
 

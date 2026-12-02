@@ -508,7 +508,9 @@ GALLERY_MAX_ROUNDS = 30  # cannon taps per session, three times the live count, 
 # states.is_forced_claw.
 CLAW_BUTTON = (1390, 720)
 CLAW_HOLD_MS = 2000
-CLAW_MAX_ROUNDS = 5  # holds per session, then fall through to the drop/BACK/recover ladder
+CLAW_MAX_ROUNDS = (
+    5  # holds per game launch (recover() resets it), then the drop/BACK/recover ladder
+)
 
 # Android "Rate Brawl Stars" dialog (LATER / NEVER / REVIEW). Live on MuMu, 2026-11-28: it
 # opened over the Daily Wins screen after a match, ignored the safe-point taps and BACK, and
