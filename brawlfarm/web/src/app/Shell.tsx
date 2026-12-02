@@ -16,7 +16,7 @@ import { ConnectionLine } from "./ConnectionLine";
 import { Rail, TabBar } from "./Rail";
 
 /** First path segments whose pages run edge to edge: "" is home. */
-const FLUSH_SECTIONS: ReadonlySet<string> = new Set(["", "instances"]);
+const FLUSH_SECTIONS: ReadonlySet<string> = new Set(["", "instances", "stats"]);
 
 export interface ShellProps {
   children: ReactNode;
@@ -40,8 +40,8 @@ export function Shell({ children }: ShellProps) {
           <ConnectionLine />
           {/* tabIndex -1 so the skip link moves focus here and not only the scroll
               position. */}
-          {/* Home and the instance pages lay their regions edge to edge on hairlines, so
-              they take the main region unpadded. */}
+          {/* Home, the instance pages and Stats lay their regions edge to edge on
+              hairlines, so they take the main region unpadded. */}
           <main
             id="main-content"
             tabIndex={-1}

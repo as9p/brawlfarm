@@ -1,14 +1,14 @@
 /** The Stats page: the URL is the only place the range and the selection live, an unknown
  * instance in a stale link is dropped rather than 404ing, and the three states above the
  * data (skeleton, empty, error) are the ones the brief pins. */
-import { renderHook, screen, waitFor } from "@testing-library/react";
+import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useSearchParams } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Stats } from "./Stats";
 import { resetToasts, useToasts } from "../lib/toast";
-import { makeConnection, makeInstance, makeStats } from "../test/fixtures";
+import { makeConnection, makeInstance, makeSchedule, makeStats } from "../test/fixtures";
 import { type FetchCall, jsonResponse, stubFetch } from "../test/http";
 import { renderWithProviders } from "../test/renderWithProviders";
 
@@ -21,13 +21,23 @@ function toastMessages(): string[] {
   return renderHook(() => useToasts()).result.current.map((item) => item.message);
 }
 
+/** One session running through the fixture games' evening. */
+const SCHEDULE = makeSchedule({
+  plan_date: "2026-09-12",
+  sessions: [{ start: "2026-09-12T20:30:00", end: "2026-09-12T23:00:00" }],
+  day_end: "2026-09-12T23:00:00",
+  now: "2026-09-12T22:30:00",
+});
+
 /** Two configured instances, an aggregate, and an ok connection. `stats` overrides the
- * aggregate; `statsStatus` makes GET /api/stats fail, `instancesStatus` the list. */
+ * aggregate; `statsStatus` makes GET /api/stats fail, `instancesStatus` the list, and
+ * `instances` replaces the two. Every schedule is SCHEDULE, on the fixture games' day. */
 function server(
   options: {
     stats?: ReturnType<typeof makeStats>;
     statsStatus?: number;
     instancesStatus?: number;
+    instances?: ReturnType<typeof makeInstance>[];
   } = {},
 ): FetchCall[] {
   return stubFetch((url) => {
@@ -36,13 +46,14 @@ function server(
         return jsonResponse({ detail: "config.toml is unreadable" }, options.instancesStatus);
       }
       return jsonResponse({
-        instances: [
+        instances: options.instances ?? [
           makeInstance({ name: "Pie64", player_tag: "#2P0YLQ9" }),
           makeInstance({ name: "Pie64_1", adb_port: 5565, player_tag: "#2P0YLQ9" }),
         ],
       });
     }
     if (url === "/api/connection/check") return jsonResponse(makeConnection());
+    if (url.endsWith("/schedule")) return jsonResponse(SCHEDULE);
     if (url.startsWith("/api/stats")) {
       if (options.statsStatus !== undefined) {
         return jsonResponse({ detail: "games.csv is unreadable" }, options.statsStatus);
@@ -77,8 +88,12 @@ function mount(route = "/stats") {
   );
 }
 
+/** The page's own stats requests. The session band's per-instance today requests are left
+ * out: no test here asks the page itself for Today. */
 function statsUrls(calls: FetchCall[]): string[] {
-  return calls.filter((c) => c.url.startsWith("/api/stats?")).map((c) => c.url);
+  return calls
+    .filter((c) => c.url.startsWith("/api/stats?") && !c.url.includes("range=today"))
+    .map((c) => c.url);
 }
 
 describe("Stats", () => {
@@ -138,20 +153,95 @@ describe("Stats", () => {
     expect(toastMessages()).toEqual([]);
   });
 
-  it("lets the panels beside the placements size to their own rows", async () => {
+  it("puts the chart and the brawlers on the left, placement, trophies by placement and recent games on the right", async () => {
     server();
     mount();
-    const heading = await screen.findByRole("heading", { name: "Brawlers" });
-    expect(heading.closest("div.grid")).toHaveClass("items-start");
+    await screen.findByRole("heading", { name: "Brawlers" });
+    const left = screen.getByTestId("stats-left");
+    const right = screen.getByTestId("stats-right");
+    expect(screen.getByTestId("stats-body").children).toHaveLength(2);
+    const names = (column: HTMLElement) =>
+      within(column)
+        .getAllByRole("heading", { level: 2 })
+        .map((h) => h.textContent);
+    expect(names(left)).toEqual(["Trophies, cumulative, last 7 days", "Brawlers"]);
+    expect(names(right)).toEqual(["Placement", "Trophies by placement", "Recent games"]);
+    // On a phone the columns dissolve into one, and these orders make it chart,
+    // placement, trophies by placement, brawlers, recent games.
+    const order = (name: string) =>
+      Array.from(
+        screen.getByRole("heading", { name }).closest("[class^='order-']")?.classList ?? [],
+      ).find((c) => c.startsWith("order-"));
+    expect(
+      [
+        "Trophies, cumulative, last 7 days",
+        "Placement",
+        "Trophies by placement",
+        "Brawlers",
+        "Recent games",
+      ].map(order),
+    ).toEqual(["order-1", "order-2", "order-3", "order-4", "order-5"]);
+    expect(left).toHaveClass("max-[819px]:contents");
+    expect(right).toHaveClass("max-[819px]:contents");
   });
 
-  it("lets the brawler table scroll inside its cell rather than widen the page", async () => {
+  it("lets the brawler table scroll inside its column rather than widen the page", async () => {
     server();
     mount();
-    const heading = await screen.findByRole("heading", { name: "Brawlers" });
-    const grid = heading.closest("div.grid");
-    expect(grid?.children.length).toBe(2);
-    for (const cell of Array.from(grid?.children ?? [])) expect(cell).toHaveClass("min-w-0");
+    await screen.findByRole("heading", { name: "Brawlers" });
+    expect(screen.getByTestId("stats-left")).toHaveClass("min-w-0");
+    expect(screen.getByTestId("stats-right")).toHaveClass("min-w-0");
+  });
+
+  it("shows the session band under the KPIs with a named timeline per instance", async () => {
+    server();
+    mount();
+    const band = await screen.findByTestId("session-band");
+    expect(within(band).getByRole("heading", { name: "Today’s session" })).toBeInTheDocument();
+    expect(within(band).getByText(/^This session: /)).toBeInTheDocument();
+    expect(await within(band).findAllByTestId("session-timeline")).toHaveLength(2);
+    expect(within(band).getByRole("heading", { level: 3, name: "Pie64" })).toBeInTheDocument();
+    expect(within(band).getByRole("heading", { level: 3, name: "Pie64_1" })).toBeInTheDocument();
+    expect(within(band).getAllByRole("img", { name: /this session/ })).toHaveLength(2);
+    expect(
+      screen.getByTestId("metrics-row").compareDocumentPosition(band),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(
+      band.compareDocumentPosition(screen.getByTestId("stats-body")),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("shows only the selected instance in the session band, unnamed", async () => {
+    server();
+    mount("/stats?instances=Pie64_1");
+    const band = await screen.findByTestId("session-band");
+    expect(await within(band).findAllByTestId("session-timeline")).toHaveLength(1);
+    expect(band.querySelector("[data-instance]")).toHaveAttribute("data-instance", "Pie64_1");
+    // One row needs no name: the filter chip already says which instance it is.
+    expect(within(band).queryByRole("heading", { level: 3 })).toBeNull();
+    // Pie64_1 played two games today in the fixture.
+    expect(within(band).getAllByTestId("timeline-game")).toHaveLength(2);
+  });
+
+  it("says there is no session in one line when no instance played today or runs now", async () => {
+    server({
+      stats: makeStats({ series: [] }),
+      instances: [
+        makeInstance({
+          name: "Pie64",
+          player_tag: "#2P0YLQ9",
+          state: "stopped",
+          session: null,
+          last_session: null,
+        }),
+      ],
+    });
+    mount();
+    const band = await screen.findByTestId("session-band");
+    expect(await within(band).findByText("No session today.")).toBeInTheDocument();
+    expect(within(band).queryByText(/^This session: /)).toBeNull();
+    expect(within(band).queryByTestId("session-timeline")).toBeNull();
+    expect(within(band).queryByRole("heading", { level: 3 })).toBeNull();
   });
 
   it("rewrites the URL and refetches when a chip is toggled", async () => {
@@ -239,6 +329,7 @@ describe("Stats", () => {
         return jsonResponse(makeConnection({ status: "no_tag" }));
       }
       if (url.startsWith("/api/stats")) return jsonResponse(makeStats());
+      if (url.endsWith("/schedule")) return jsonResponse(SCHEDULE);
       throw new Error(`unstubbed request: ${url}`);
     });
     mount();
@@ -311,9 +402,9 @@ describe("Stats", () => {
     const placement = screen.getByRole("heading", { name: "Placement" });
     const trophies = screen.getByRole("heading", { name: "Trophies by placement" });
     // Trophies by placement sits under the Placement card, in the same column.
-    expect(trophies.closest("section")?.parentElement).toBe(
-      placement.closest("section")?.parentElement,
-    );
+    const right = screen.getByTestId("stats-right");
+    expect(right).toContainElement(placement);
+    expect(right).toContainElement(trophies);
     expect(
       placement.closest("section")?.compareDocumentPosition(trophies.closest("section") as Node),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
