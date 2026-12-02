@@ -116,6 +116,7 @@ export function sessionTimeline(input: {
     to = Math.min(24, from + MIN_SPAN);
     from = Math.max(0, to - MIN_SPAN);
   }
+  // The server sends the points in time order, so the ones before the window come first.
   const firstIn = input.points.findIndex((p) => hourOf(p.t) >= from);
   const before = firstIn <= 0 ? 0 : (input.points[firstIn - 1]?.cum ?? 0);
   const points = (firstIn < 0 ? [] : input.points.slice(firstIn)).map((p) => ({ t: p.t, cum: p.cum - before }));
@@ -228,9 +229,9 @@ export function SessionTimeline({
             </text>
           </g>
         ))}
-        {blocks.map((b) => (
+        {blocks.map((b, i) => (
           <rect
-            key={`${b.leftPct}-${b.widthPct}`}
+            key={`${i}-${b.leftPct}`}
             data-testid="timeline-block"
             data-state={b.state}
             x={`${b.leftPct}%`}
