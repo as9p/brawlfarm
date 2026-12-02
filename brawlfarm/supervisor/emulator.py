@@ -15,6 +15,8 @@ MuMu brings its windows to the front as it starts, on a desktop other programs s
 open_mumu() also minimizes the windows the launch opens, so they do not cover what is on
 screen; the game keeps running minimized. MuMu still takes the keyboard focus as it
 starts (Windows refuses to hand it back from a background process), until the next click.
+open_player() does the same for HD-Player, and also asks Windows to show its first window
+minimized and inactive, since BlueStacks pulled the keyboard from another program's bot.
 """
 
 from __future__ import annotations
@@ -45,6 +47,8 @@ _SW_SHOWMINNOACTIVE = 7  # minimize, and leave the active window as it is
 _GW_OWNER = 4
 # The MuMu processes that open windows: the player ("Android Device") and the launcher.
 MUMU_WINDOW_PROCS = ("MuMuNxDevice.exe", "MuMuNxMain.exe")
+PLAYER_WINDOW_PROCS = (PLAYER_NAME,)
+_STARTF_USESHOWWINDOW = 0x00000001
 # DETACHED_PROCESS rather than the CREATE_NO_WINDOW launch_worker uses: Windows ignores
 # CREATE_NO_WINDOW alongside it, and this child has to keep no tie to the supervisor's
 # console. Neither shows a console window.
@@ -214,15 +218,58 @@ def close_player(
     return True
 
 
+def _quiet_startupinfo() -> object | None:
+    """STARTUPINFO asking for the first window minimized and not activated, or None off
+    Windows. A program may ignore it, so the windows are also minimized after the launch."""
+    make = getattr(subprocess, "STARTUPINFO", None)
+    if make is None:
+        return None
+    info = make()
+    info.dwFlags |= _STARTF_USESHOWWINDOW
+    info.wShowWindow = _SW_SHOWMINNOACTIVE
+    return info
+
+
+def _player_windows_before() -> set[int]:
+    """Every HD-Player window up before a launch (other instances too), so none is touched."""
+    return mumu_windows(PLAYER_WINDOW_PROCS, include_minimized=True)
+
+
+def _player_windows() -> set[int]:
+    return mumu_windows(PLAYER_WINDOW_PROCS)
+
+
+def _minimize_players_in_background(before: set[int]) -> None:
+    threading.Thread(
+        target=minimize_new_windows,
+        args=(before,),
+        kwargs={"windows": _player_windows},
+        name="player-minimize",
+        daemon=True,
+    ).start()
+
+
 def open_player(
     path: str,
     instance: str,
     popen: Callable[..., subprocess.Popen] = subprocess.Popen,
     log: Callable[[str], None] = print,
+    windows: Callable[[], set[int]] = _player_windows_before,
+    keep_down: Callable[[set[int]], object] = _minimize_players_in_background,
 ) -> int | None:
     """Start HD-Player for ``instance``, detached so it outlives the supervisor, with no
-    console window and no handles of ours. Returns the PID, or None (and logs why) when it
-    could not start, say a wrong emulator_path."""
+    console window and no handles of ours, asked to open minimized and inactive. Then the
+    windows the launch opens are minimized without taking focus, as open_mumu() does; the
+    farm drives the game over adb, so it keeps running. Returns the PID, or None (and logs
+    why) when it could not start, say a wrong emulator_path."""
+    try:
+        before = windows()
+    except Exception:  # the launch must not depend on the window scan
+        before = set()
+    extra = {}
+    info = _quiet_startupinfo()
+    if info is not None:
+        extra["startupinfo"] = info
     try:
         proc = popen(
             [path, INSTANCE_FLAG, instance],
@@ -231,10 +278,12 @@ def open_player(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             creationflags=_DETACHED_FLAGS,
+            **extra,
         )
     except (OSError, ValueError) as exc:
         log(f"open {instance}: failed: {exc}")
         return None
+    keep_down(before)
     return proc.pid
 
 
@@ -295,7 +344,8 @@ def mumu_running(
 def mumu_windows(
     names: tuple[str, ...] = MUMU_WINDOW_PROCS, include_minimized: bool = False
 ) -> set[int]:
-    """Handles of the visible, unowned top-level windows of MuMu's processes, minimized ones
+    """Handles of the visible, unowned top-level windows of MuMu's processes (or of the
+    processes named in ``names``, such as HD-Player), minimized ones
     only with ``include_minimized``. Owned popups are left out: minimizing the main window
     takes them along."""
     if _user32 is None:
@@ -344,7 +394,8 @@ def minimize_new_windows(
     sleep: Callable[[float], object] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> int:
-    """For ``seconds``, minimize without activating every MuMu window that was not up in
+    """For ``seconds``, minimize without activating every window (MuMu's by default, or
+    those ``windows`` lists) that was not up in
     ``before``. A window MuMu brings back up is minimized again, ``tries`` times in all, so
     the owner restoring it by hand wins. Windows open before the launch are never touched.
     Returns how many minimizes it sent."""
