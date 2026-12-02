@@ -349,10 +349,14 @@ class FakePopen:
         return SimpleNamespace(pid=555)
 
 
+# No real window scan and no minimize thread in the plain open_player tests.
+QUIET = {"windows": lambda: set(), "keep_down": lambda before: None}
+
+
 def test_open_player_starts_it_with_the_instance_flag() -> None:
     popen = FakePopen()
     path = r"C:\Program Files\BlueStacks_nxt\HD-Player.exe"
-    assert E.open_player(path, "Pie64", popen=popen) == 555
+    assert E.open_player(path, "Pie64", popen=popen, **QUIET) == 555
     assert popen.argv == [path, "--instance", "Pie64"]
     assert popen.kwargs.get("shell", False) is False
     assert popen.kwargs["cwd"] == str(Path(path).parent)
@@ -360,7 +364,7 @@ def test_open_player_starts_it_with_the_instance_flag() -> None:
 
 def test_open_player_detaches_so_it_outlives_the_supervisor() -> None:
     popen = FakePopen()
-    E.open_player("HD-Player.exe", "Pie64", popen=popen)
+    E.open_player("HD-Player.exe", "Pie64", popen=popen, **QUIET)
     kw = popen.kwargs
     assert kw["stdin"] == kw["stdout"] == kw["stderr"] == subprocess.DEVNULL
     if sys.platform == "win32":
@@ -371,8 +375,54 @@ def test_open_player_detaches_so_it_outlives_the_supervisor() -> None:
 def test_open_player_reports_a_start_that_failed() -> None:
     lines: list[str] = []
     popen = FakePopen(FileNotFoundError("no such file"))
-    assert E.open_player("missing.exe", "Pie64", popen=popen, log=lines.append) is None
+    assert E.open_player("missing.exe", "Pie64", popen=popen, log=lines.append, **QUIET) is None
     assert "failed" in lines[0]
+
+
+def test_open_player_keeps_the_new_window_down_and_leaves_old_ones() -> None:
+    popen = FakePopen()
+    kept: list[set[int]] = []
+    E.open_player("HD-Player.exe", "Pie64", popen=popen, windows=lambda: {7}, keep_down=kept.append)
+    assert kept == [{7}]  # windows up before the launch are handed over to be left alone
+
+
+def test_open_player_asks_for_a_minimized_inactive_first_window() -> None:
+    popen = FakePopen()
+    E.open_player("HD-Player.exe", "Pie64", popen=popen, **QUIET)
+    if sys.platform == "win32":
+        info = popen.kwargs["startupinfo"]
+        assert info.dwFlags & 0x1  # STARTF_USESHOWWINDOW
+        assert info.wShowWindow == 7  # SW_SHOWMINNOACTIVE
+    else:
+        assert "startupinfo" not in popen.kwargs
+
+
+def test_open_player_launches_even_when_the_window_scan_fails() -> None:
+    popen = FakePopen()
+    kept: list[set[int]] = []
+
+    def windows() -> set[int]:
+        raise OSError("enum failed")
+
+    assert (
+        E.open_player("HD-Player.exe", "Pie64", popen=popen, windows=windows, keep_down=kept.append)
+        == 555
+    )
+    assert kept == [set()]
+
+
+def test_a_failed_open_player_starts_no_minimize_thread() -> None:
+    kept: list[set[int]] = []
+    popen = FakePopen(FileNotFoundError("no such file"))
+    E.open_player(
+        "missing.exe",
+        "Pie64",
+        popen=popen,
+        log=lambda _l: None,
+        windows=lambda: set(),
+        keep_down=kept.append,
+    )
+    assert kept == []
 
 
 # boot_done
