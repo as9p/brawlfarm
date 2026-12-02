@@ -89,21 +89,23 @@ describe("App", () => {
     stubApi();
     render(<App />);
     expect(screen.getByText("brawlfarm")).toBeInTheDocument();
-    // The rail and the Fleet card both link to the same instance, so each is asked for
-    // where it lives: the rail entry inside the Sections landmark, the card by the
-    // name its stretched link carries.
-    expect(
-      await within(screen.getByRole("navigation", { name: "Sections" })).findByRole("link", {
-        name: "Pie64 Farming",
-      }),
-    ).toBeInTheDocument();
+    // The rail and the phone tab bar are both in the DOM (each hides itself at the other's
+    // width, which jsdom cannot see), so both carry the sections and both mark Farm.
+    const navs = screen.getAllByRole("navigation", { name: "Sections" });
+    expect(navs).toHaveLength(2);
+    for (const nav of navs) {
+      expect(within(nav).getByRole("link", { name: "Farm" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+    }
     expect(await screen.findByRole("link", { name: "Open Pie64" })).toBeInTheDocument();
   });
 
-  it("gives the page one h1 and leaves the top bar without one", async () => {
+  it("gives the page one h1 and leaves the shell without one", async () => {
     // Two level-one headings saying the same word is a screen reader reading the page
-    // name twice and a document outline with no top. The bar carries a breadcrumb
-    // instead, so the page's own heading is the only h1 on screen.
+    // name twice and a document outline with no top, so the page's own heading is the
+    // only h1 on screen.
     stubApi();
     render(<App />);
     expect(await screen.findByRole("link", { name: "Open Pie64" })).toBeInTheDocument();
@@ -113,8 +115,8 @@ describe("App", () => {
   });
 
   it("renders the Stats page at /stats", async () => {
-    // "Stats" is on screen three times here: the rail link, the bar's breadcrumb and the
-    // page heading under it, so only a role query can pick out the one that matters.
+    // "Stats" is on screen three times here: the rail link, the tab bar link and the page
+    // heading, so only a role query can pick out the one that matters.
     stubApi();
     window.history.pushState({}, "", "/stats");
     render(<App />);
@@ -189,7 +191,7 @@ describe("App", () => {
     // The unread badge is the proof that the first response landed, not merely that the
     // request went out: react-query folds an invalidation into a first fetch that is
     // still in flight, so emitting before the badge paints would test nothing.
-    expect(await screen.findByText("1")).toBeInTheDocument();
+    expect(await screen.findAllByText("1")).toHaveLength(2);
     act(() => {
       FakeEventSource.last?.connect();
       FakeEventSource.last?.emit("alert", { id: 1, kind: "crash" }, 1);
@@ -199,14 +201,16 @@ describe("App", () => {
     });
   });
 
-  it("sends /settings to the first section and keeps one title across them", async () => {
+  it("sends /settings to the first section and keeps Settings marked across them", async () => {
     stubApi();
     window.history.pushState({}, "", "/settings");
     render(<App />);
     expect(await screen.findByRole("heading", { level: 1, name: "Instances" })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/settings/instances");
-    // Every section is one page as far as the bar's breadcrumb is concerned.
-    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Settings");
+    // Every section is one page as far as the rail is concerned.
+    for (const link of screen.getAllByRole("link", { name: "Settings" })) {
+      expect(link).toHaveAttribute("aria-current", "page");
+    }
   });
 
   it("puts the wizard on its own page, outside the shell", async () => {
@@ -216,8 +220,9 @@ describe("App", () => {
     // The wizard's step rail, which no other page has. This document already names an adb
     // path and an instance, so the wizard opens further along than step 1.
     expect(await screen.findByRole("button", { name: "Emulator" })).toBeInTheDocument();
-    // No rail, no top bar, no alerts drawer: there is no fleet to frame yet.
-    expect(screen.queryByRole("link", { name: "Fleet" })).not.toBeInTheDocument();
+    // No rail, no tab bar, no alerts drawer: there is no fleet to frame yet.
+    expect(screen.queryByRole("navigation", { name: "Sections" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Farm" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Alerts/ })).not.toBeInTheDocument();
     window.history.pushState({}, "", "/");
   });

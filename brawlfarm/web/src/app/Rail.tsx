@@ -1,119 +1,169 @@
 /**
- * The left rail: wordmark, sections, instances.
+ * The section switcher, in two shapes built from one list: a 56 px icon rail down the left
+ * edge from 820 px up, and a tab bar fixed to the bottom edge below it. Each item is an
+ * icon over a small word, the current one marked with the accent. Alerts sits last in
+ * both; the rail also carries the connection dot under it, which the tab bar has no room
+ * for (the connection sentence above the page covers the phone).
  *
- * Under 820 px it becomes a top row of section links: the instance list hides and a fifth
- * link opens the same list as a sheet, so Stats and Settings still have a path to an
- * instance on a phone. NavLink is used rather than Link so the current page gets
- * aria-current="page" without the component tracking the route itself.
+ * Both shapes are rendered and each hides itself at the other's width, so only one is
+ * ever in the accessibility tree and both may carry the same landmark name.
  */
-import { useState } from "react";
-import { NavLink } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Bell,
+  ChartColumn,
+  Crosshair,
+  type LucideIcon,
+  MonitorPlay,
+  SlidersHorizontal,
+} from "lucide-react";
+import { Link, useLocation } from "react-router";
 
-import type { InstancePayload } from "../api/types";
-import { useInstances } from "../api/useInstances";
-import { Drawer } from "../components/ui/Drawer";
-import { StateChip } from "../components/ui/StateChip";
-import { NO_INSTANCES_YET } from "../lib/copy";
+import { listAlerts } from "../api/alerts";
+import { queryKeys } from "../api/queries";
+import { useConnection } from "../live/useEvents";
+import { openAlertsDrawer } from "../lib/alertsDrawer";
+import { TONE_DOT } from "../lib/states";
+import { CONNECTION_STATE } from "./ConnectionLine";
 
-const SECTIONS: { to: string; label: string; soon: boolean }[] = [
-  { to: "/", label: "Fleet", soon: false },
-  { to: "/stats", label: "Stats", soon: false },
-  { to: "/calibration", label: "Calibration", soon: false },
-  { to: "/settings", label: "Settings", soon: false },
+interface Section {
+  to: string;
+  /** The word under the icon. */
+  label: string;
+  /** The accessible name, where the word is a shortening of it. */
+  name?: string;
+  icon: LucideIcon;
+  /** Whether a path belongs to this section, so an instance page still marks Farm. */
+  owns: (pathname: string) => boolean;
+}
+
+export const SECTIONS: Section[] = [
+  {
+    to: "/",
+    label: "Farm",
+    icon: MonitorPlay,
+    owns: (p) => p === "/" || p.startsWith("/instances/"),
+  },
+  { to: "/stats", label: "Stats", icon: ChartColumn, owns: (p) => p.startsWith("/stats") },
+  {
+    to: "/calibration",
+    label: "Calib",
+    name: "Calibration",
+    icon: Crosshair,
+    owns: (p) => p.startsWith("/calibration"),
+  },
+  {
+    to: "/settings",
+    label: "Settings",
+    icon: SlidersHorizontal,
+    owns: (p) => p.startsWith("/settings"),
+  },
 ];
+
+/** The badge caps at 99+, so the name is the only place the true count is readable. */
+export function alertsLabel(unread: number): string {
+  return unread === 0 ? "Alerts, no unread" : `Alerts, ${unread} unread`;
+}
+
+type Shape = "rail" | "tabs";
 
 /** The one focus ring, restated on the control so it survives an ancestor that sets
  * outline-none. theme.css carries the same rule as the fallback. */
 const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
-function linkClass(isActive: boolean): string {
-  return `flex items-center gap-2 rounded-[6px] border-l-2 px-2 py-1.5 text-[13px] press ${FOCUS_RING} ${
-    isActive ? "border-accent bg-panel-2 text-text" : "border-transparent text-muted hover:text-text"
+/** The accent mark: a bar on the rail's inner edge, or along the tab bar's top edge. It is
+ * always there and only fades, so arriving on a section is opacity and nothing else. */
+const MARK: Record<Shape, string> = {
+  rail: "before:-left-1.5 before:top-2.5 before:bottom-2.5 before:w-0.5",
+  tabs: "before:-top-1.5 before:left-3 before:right-3 before:h-0.5",
+};
+
+function itemClass(shape: Shape, active: boolean): string {
+  return `press relative grid h-11 w-11 shrink-0 place-content-center justify-items-center gap-0.5 rounded-control text-[9px] leading-[12px] ${FOCUS_RING} before:absolute before:rounded-[2px] before:bg-accent before:transition-opacity before:duration-150 before:ease-[var(--ease-fluid)] before:content-[''] ${MARK[shape]} ${
+    active ? "bg-panel-2 text-text before:opacity-100" : "text-muted hover:text-text before:opacity-0"
   }`;
 }
 
-/** One instance row, rendered by the desktop list and by the sheet, so the two can never
- * disagree. onNavigate lets the sheet close itself when a row is chosen. */
-function InstanceLink({ inst, onNavigate }: { inst: InstancePayload; onNavigate?: () => void }) {
-  return (
-    <NavLink
-      to={`/instances/${inst.name}`}
-      className={({ isActive }) => linkClass(isActive)}
-      onClick={onNavigate}
-    >
-      <span className="t-name min-w-0 truncate text-[13px]">{inst.name}</span>
-      <StateChip state={inst.state} />
-    </NavLink>
-  );
-}
-
-export function Rail() {
-  const { data: instances } = useInstances();
-  const [sheetOpen, setSheetOpen] = useState(false);
+function Items({ shape }: { shape: Shape }) {
+  const { pathname } = useLocation();
+  const { data: alerts } = useQuery({ queryKey: queryKeys.alerts(), queryFn: listAlerts });
+  const unread = alerts?.unread ?? 0;
 
   return (
     <>
-      <nav
-        aria-label="Sections"
-        className="border-b border-line bg-panel min-[820px]:border-b-0 min-[820px]:border-r"
+      {SECTIONS.map(({ to, label, name, icon: Icon, owns }) => {
+        const active = owns(pathname);
+        return (
+          <Link
+            key={to}
+            to={to}
+            aria-label={name}
+            aria-current={active ? "page" : undefined}
+            className={itemClass(shape, active)}
+          >
+            <Icon size={18} strokeWidth={1.7} aria-hidden="true" />
+            {label}
+          </Link>
+        );
+      })}
+      {shape === "rail" && <span aria-hidden="true" className="flex-1" />}
+      <button
+        type="button"
+        aria-label={alertsLabel(unread)}
+        onClick={openAlertsDrawer}
+        className={itemClass(shape, false)}
       >
-        <div className="flex h-[52px] items-center gap-2 px-4">
-          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-accent" />
-          <span className="text-[15px] font-semibold tracking-tight">brawlfarm</span>
-        </div>
-
-        <ul className="flex gap-1 px-2 pb-2 min-[820px]:block min-[820px]:space-y-0.5">
-          {SECTIONS.map((section) => (
-            <li key={section.to}>
-              <NavLink
-                to={section.to}
-                end={section.to === "/"}
-                className={({ isActive }) => linkClass(isActive)}
-              >
-                <span className="flex-1">{section.label}</span>
-                {section.soon && <> <span className="text-[11px] text-muted">soon</span></>}
-              </NavLink>
-            </li>
-          ))}
-          <li className="min-[820px]:hidden">
-            <button
-              type="button"
-              onClick={() => setSheetOpen(true)}
-              aria-haspopup="dialog"
-              aria-expanded={sheetOpen}
-              className={linkClass(false)}
-            >
-              <span className="flex-1">Instances</span>
-            </button>
-          </li>
-        </ul>
-
-        <div className="hidden min-[820px]:block">
-          <p className="px-3 pb-1 pt-3 text-[11px] uppercase tracking-wide text-muted">Instances</p>
-          <ul className="space-y-0.5 px-2 pb-2">
-            {(instances ?? []).map((inst) => (
-              <li key={inst.name}>
-                <InstanceLink inst={inst} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      </nav>
-
-      <Drawer open={sheetOpen} onClose={() => setSheetOpen(false)} title="Instances">
-        {(instances ?? []).length === 0 ? (
-          <p className="px-3 py-2 text-[13px] text-muted">{NO_INSTANCES_YET}</p>
-        ) : (
-          <ul className="space-y-0.5 p-2">
-            {(instances ?? []).map((inst) => (
-              <li key={inst.name}>
-                <InstanceLink inst={inst} onNavigate={() => setSheetOpen(false)} />
-              </li>
-            ))}
-          </ul>
+        <Bell size={18} strokeWidth={1.7} aria-hidden="true" />
+        {unread > 0 && (
+          <span className="absolute right-1 top-1 h-[14px] min-w-[14px] rounded-chip bg-accent px-[3px] text-center font-mono text-[9px] font-medium leading-[14px] tabular-nums text-accent-ink">
+            {unread > 99 ? "99+" : unread}
+          </span>
         )}
-      </Drawer>
+        Alerts
+      </button>
     </>
+  );
+}
+
+function LiveDot() {
+  const state = CONNECTION_STATE[useConnection()];
+  return (
+    <span
+      data-tone={state.tone}
+      title={state.label}
+      className="grid justify-items-center gap-0.5 py-1.5 text-[9px] leading-[12px] text-muted"
+    >
+      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${TONE_DOT[state.tone]}`} />
+      {state.short}
+    </span>
+  );
+}
+
+/** The desktop rail: sticky and full height, so the page scrolls beside it. */
+export function Rail() {
+  return (
+    <nav
+      aria-label="Sections"
+      className="sticky top-0 z-10 hidden h-screen flex-col items-center gap-1 self-start border-r border-line bg-panel py-2.5 min-[820px]:flex"
+    >
+      <span aria-hidden="true" className="mb-3 mt-1.5 h-3 w-3 rounded-[3px] bg-accent" />
+      <span className="sr-only">brawlfarm</span>
+      <Items shape="rail" />
+      <LiveDot />
+    </nav>
+  );
+}
+
+/** The phone tab bar. The bottom padding grows by the safe area, so the items clear the
+ * home indicator; Shell pads the page by the same amount so nothing hides under it. */
+export function TabBar() {
+  return (
+    <nav
+      aria-label="Sections"
+      className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-line bg-panel px-2 pb-[calc(6px+env(safe-area-inset-bottom,0px))] pt-1.5 min-[820px]:hidden"
+    >
+      <Items shape="tabs" />
+    </nav>
   );
 }
