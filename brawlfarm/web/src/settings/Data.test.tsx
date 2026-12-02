@@ -212,10 +212,10 @@ describe("Settings > Data", () => {
     ).toHaveLength(2);
     expect(screen.getByText("Instances and their data folders stay.")).toBeInTheDocument();
 
-    // Every one of them is the danger button, not an accent link in a red box.
+    // Every one of them is a text action in the bad colour, not a filled block.
     for (const label of ["Remove", "Delete data", "Reset"]) {
       for (const button of screen.getAllByRole("button", { name: label })) {
-        expect(button).toHaveClass("bg-bad");
+        expect(button).toHaveClass("text-bad");
       }
     }
   });

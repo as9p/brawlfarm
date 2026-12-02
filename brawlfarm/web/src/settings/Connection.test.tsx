@@ -132,10 +132,9 @@ describe("Settings > Connection", () => {
       expect(box).toHaveValue(LONG_PATH);
     });
     expect(box).toHaveClass("w-full", "font-mono");
-    // The row stacks its control: the field is under the description at the full row width,
-    // not in the 280 px column that cut the path off at "HD".
+    // The field takes the rest of its cell beside the label, not a fixed 280 px column.
     expect(box.closest('[class*="w-[280px]"]')).toBeNull();
-    expect(box.closest('[class*="mt-2"][class*="w-full"]')).not.toBeNull();
+    expect(box.closest('[class*="flex-1"]')).not.toBeNull();
     // The token is a short value and stays beside its label in the row.
     expect(
       screen.getByLabelText("Brawl Stars API token").closest('[class*="flex-1"]'),

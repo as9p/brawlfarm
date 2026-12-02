@@ -201,7 +201,7 @@ export function Data({ settingsPatch }: { settingsPatch: SettingsPatch }) {
                 </p>
               </div>
               <span className="shrink-0">
-                <Button variant="danger" size="sm" onClick={row.onClick}>
+                <Button variant="danger-text" size="sm" onClick={row.onClick}>
                   {row.action}
                 </Button>
               </span>
