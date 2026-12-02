@@ -80,9 +80,7 @@ export function SettingRow({
     body = (
       <>
         <div className="flex min-h-[28px] items-center gap-2.5">
-          <p className="text-[13px] font-medium">
-            {title}
-          </p>
+          <p className="text-[13px] font-medium">{title}</p>
           {hintNode}
         </div>
         <div className="mt-2 w-full [&_label]:sr-only">{children}</div>
@@ -91,9 +89,7 @@ export function SettingRow({
   } else {
     body = (
       <div className="flex min-h-[28px] items-center gap-2.5">
-        <p className="w-[116px] shrink-0 text-[13px] font-medium">
-          {title}
-        </p>
+        <p className="w-[116px] shrink-0 text-[13px] font-medium">{title}</p>
         <div className={`min-w-0 flex-1 ${HIDE_OWN_LABEL}`}>{children}</div>
         {hintNode}
         {action}

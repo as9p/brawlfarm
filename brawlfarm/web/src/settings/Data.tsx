@@ -196,9 +196,7 @@ export function Data({ settingsPatch }: { settingsPatch: SettingsPatch }) {
             >
               <div className="min-w-0 flex-1">
                 <h4 className="text-[13px] font-medium">{row.title}</h4>
-                <p className="truncate text-[12px] text-muted" title={row.note}>
-                  {row.note}
-                </p>
+                <p className="text-[12px] text-muted">{row.note}</p>
               </div>
               <span className="shrink-0">
                 <Button variant="danger-text" size="sm" onClick={row.onClick}>

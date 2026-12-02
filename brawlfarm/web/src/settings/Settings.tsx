@@ -15,6 +15,7 @@
  * last touched, worked out from where a pointer, key, focus or change event landed, so the
  * one saved time it keeps is captioned under the section that wrote it and nowhere else.
  */
+import { useQuery } from "@tanstack/react-query";
 import { type ReactElement, type SyntheticEvent, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
@@ -26,6 +27,8 @@ import { Instances } from "./Instances";
 import { Notifications } from "./Notifications";
 import { SETTINGS_SECTIONS, type SectionId, SettingsNav } from "./SettingsNav";
 import { type SettingsPatch, useSettingsPatch } from "./useSettingsPatch";
+import { queryKeys } from "../api/queries";
+import { getSettings } from "../api/settings";
 
 /** Every section takes the same one prop, so the table below can hold all six. Null is
  * in the return type because a section whose rows all read the settings document renders
@@ -54,6 +57,10 @@ function scrollBehavior(): ScrollBehavior {
     : "smooth";
 }
 
+/** How long a scroll this page started is still its own when the browser never says it
+ * ended: no scrollend support, or nothing to scroll because the section is already there. */
+const OWN_SCROLL_MS = 1000;
+
 /** The band a section has to reach to count as in view: the top part of the screen, so the
  * section being read is the one whose heading has scrolled up, not the next one peeking in. */
 const IN_VIEW_MARGIN = "0px 0px -55% 0px";
@@ -70,18 +77,38 @@ export function Settings() {
    * scrolls by hand, because a short section near the bottom can never reach the top of
    * the screen, and the observer would otherwise mark the one above it. */
   const pinned = useRef<SectionId | null>(null);
-  const loaded = settingsPatch.settings !== undefined;
+  /** True while a scroll this page asked for is still moving, so its own scroll events
+   * do not count as the reader scrolling away from the pinned section. */
+  const ownScroll = useRef(false);
+  const ownScrollTimer = useRef<number | undefined>(undefined);
+  /** The same query useSettingsPatch reads, asked here for its status: an old link lands
+   * once the first GET settles either way, so a failed load still reaches the section. */
+  const { status } = useQuery({ queryKey: queryKeys.settings(), queryFn: getSettings });
+  const settled = status !== "pending";
 
-  // Once, when the document lands: an old link to /settings/<section> lands on that section.
+  /** Scroll to a section and pin it. The scroll counts as ours until scrollend, or until
+   * OWN_SCROLL_MS passes where scrollend never comes. */
+  const scrollToSection = (id: SectionId, behavior: ScrollBehavior) => {
+    pinned.current = id;
+    ownScroll.current = true;
+    window.clearTimeout(ownScrollTimer.current);
+    ownScrollTimer.current = window.setTimeout(() => {
+      ownScroll.current = false;
+    }, OWN_SCROLL_MS);
+    sections.current[id]?.scrollIntoView?.({ behavior, block: "start" });
+  };
+
+  // Once, when the first GET settles: an old link to /settings/<section> lands on that
+  // section, on success or on error.
   // Instant rather than smooth, because this is arriving, not moving.
   useEffect(() => {
-    if (landed.current || !loaded) return;
+    if (landed.current || !settled) return;
     landed.current = true;
     if (!isSectionId(section)) return;
-    pinned.current = section;
     setInView(section);
-    sections.current[section]?.scrollIntoView?.({ block: "start" });
-  }, [loaded, section]);
+    scrollToSection(section, "auto");
+    // scrollToSection is left out of the deps: it is recreated each render and reads only refs.
+  }, [settled, section]);
 
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
@@ -104,21 +131,34 @@ export function Settings() {
     const unpin = () => {
       pinned.current = null;
     };
+    // A dragged scrollbar or a scroll from assistive tech sends neither wheel nor keys,
+    // so any scroll that is not one this page started releases the pin too.
+    const onScroll = () => {
+      if (!ownScroll.current) unpin();
+    };
+    const onScrollEnd = () => {
+      ownScroll.current = false;
+      window.clearTimeout(ownScrollTimer.current);
+    };
     window.addEventListener("wheel", unpin, { passive: true });
     window.addEventListener("touchstart", unpin, { passive: true });
     window.addEventListener("keydown", unpin);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scrollend", onScrollEnd);
     return () => {
       observer.disconnect();
+      window.clearTimeout(ownScrollTimer.current);
       window.removeEventListener("wheel", unpin);
       window.removeEventListener("touchstart", unpin);
       window.removeEventListener("keydown", unpin);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scrollend", onScrollEnd);
     };
   }, []);
 
   const pick = (id: SectionId) => {
-    pinned.current = id;
     setInView(id);
-    sections.current[id]?.scrollIntoView?.({ behavior: scrollBehavior(), block: "start" });
+    scrollToSection(id, scrollBehavior());
     void navigate(`/settings/${id}`, { replace: true });
   };
 

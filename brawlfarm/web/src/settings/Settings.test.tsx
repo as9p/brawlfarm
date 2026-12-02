@@ -168,6 +168,84 @@ describe("Settings", () => {
     );
   });
 
+  /** Says the observer now sees only `id`, as a scroll would. */
+  function report(id: string) {
+    const target = document.getElementById(`settings-${id}`) as Element;
+    act(() => {
+      observed?.callback(
+        [{ target, isIntersecting: true } as unknown as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+    });
+  }
+
+  const marked = () =>
+    within(sectionList())
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "true")
+      .map((link) => link.textContent);
+
+  it("keeps a clicked section marked until a wheel releases it", async () => {
+    stubApi();
+    mount("/settings");
+    await screen.findByRole("switch", { name: "Leave the gas early" });
+    await userEvent.click(within(sectionList()).getByRole("link", { name: "About" }));
+    report("data");
+    expect(marked()).toEqual(["About"]);
+    fireEvent.wheel(window);
+    report("data");
+    expect(marked()).toEqual(["Data"]);
+  });
+
+  it("ignores its own scroll but lets a scroll by the reader release the pin", async () => {
+    stubApi();
+    mount("/settings");
+    await screen.findByRole("switch", { name: "Leave the gas early" });
+    await userEvent.click(within(sectionList()).getByRole("link", { name: "About" }));
+    // Inside the window the page's own scroll is still moving.
+    fireEvent.scroll(window);
+    report("data");
+    expect(marked()).toEqual(["About"]);
+    // Once that scroll has ended, a scroll is the reader's, such as a dragged scrollbar.
+    fireEvent(window, new Event("scrollend"));
+    fireEvent.scroll(window);
+    report("data");
+    expect(marked()).toEqual(["Data"]);
+  });
+
+  it("lands an old link even when the settings document fails to load", async () => {
+    stubFetch((url) => {
+      if (url === "/api/settings") return jsonResponse({ detail: "boom" }, 500);
+      if (url === "/api/instances") return jsonResponse({ instances: [] });
+      return jsonResponse({});
+    });
+    mount("/settings/about");
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith("settings-about"));
+    expect(marked()).toEqual(["About"]);
+  });
+
+  it("keeps an unknown section at the top when the settings load late", async () => {
+    let release: (() => void) | null = null;
+    stubFetch((url) => {
+      if (url === "/api/settings") {
+        return new Promise<Response>((resolve) => {
+          release = () => resolve(jsonResponse(makeSettings()));
+        });
+      }
+      if (url === "/api/instances") return jsonResponse({ instances: [makeInstance()] });
+      return jsonResponse({});
+    });
+    mount("/settings/nope");
+    await waitFor(() => expect(release).not.toBeNull());
+    expect(scrolled).not.toHaveBeenCalled();
+    act(() => {
+      release?.();
+    });
+    expect(await screen.findByRole("switch", { name: "Leave the gas early" })).toBeInTheDocument();
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(marked()).toEqual(["Instances"]);
+  });
+
   it("names the section in the saved caption and announces it politely", async () => {
     stubApi();
     mount("/settings/behavior");
