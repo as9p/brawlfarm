@@ -1,19 +1,19 @@
 /**
- * The page frame: a 220 px rail, a 52 px top bar, and the content between them.
+ * The page frame: a 56 px icon rail and the page beside it, or below 820 px the page alone
+ * over a tab bar fixed to the bottom edge.
  *
- * Under 820 px the grid collapses to one column, which turns the rail into a top row of
- * section links (Rail hides its instance list at the same width). That row is sized to its
- * own content and the content area takes the rest: left to stretch, two auto rows would
- * share the leftover height and leave a blank block under the links on any page shorter
- * than the viewport. Above 820 px there is one row again, so the rail still runs the full
- * height beside the content.
+ * The document scrolls, not a region inside it, so the browser's own scroll, find and
+ * restore all work; the rail is sticky and full height so it stays put beside a long page.
+ * Regions meet on 1 px hairlines in the line colour, edge to edge, rather than sitting in
+ * bordered cards. On a phone the page is padded at the bottom by the tab bar's height plus
+ * the safe area, so its last row never hides under the bar.
  */
 import type { ReactNode } from "react";
 import { useLocation } from "react-router";
 
 import { AlertsDrawer } from "./AlertsDrawer";
-import { Rail } from "./Rail";
-import { TopBar } from "./TopBar";
+import { ConnectionLine } from "./ConnectionLine";
+import { Rail, TabBar } from "./Rail";
 
 export interface ShellProps {
   children: ReactNode;
@@ -31,13 +31,13 @@ export function Shell({ children }: ShellProps) {
       >
         Skip to content
       </a>
-      <div className="grid min-h-screen grid-cols-1 grid-rows-[auto_1fr] min-[820px]:grid-cols-[220px_1fr] min-[820px]:grid-rows-[1fr]">
+      <div className="min-h-screen pb-[calc(60px+env(safe-area-inset-bottom,0px))] min-[820px]:grid min-[820px]:grid-cols-[56px_minmax(0,1fr)] min-[820px]:pb-0">
         <Rail />
-        <div className="flex min-w-0 flex-col">
-          <TopBar />
+        <div className="min-w-0">
+          <ConnectionLine />
           {/* tabIndex -1 so the skip link moves focus here and not only the scroll
               position. */}
-          <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 p-4">
+          <main id="main-content" tabIndex={-1} className="min-w-0 p-4">
             {/* Keyed by the section, so moving between sections plays the arrival once
                 and moving inside one (a settings tab, another instance) does not. */}
             <div key={section} className="page-in">
@@ -46,6 +46,7 @@ export function Shell({ children }: ShellProps) {
           </main>
         </div>
       </div>
+      <TabBar />
       <AlertsDrawer />
     </div>
   );

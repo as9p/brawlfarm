@@ -182,7 +182,9 @@ export function Toaster() {
   const current = toasts[0];
   if (current === undefined) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center">
+    // Below 820 px it clears the shell's tab bar (60 px plus the safe area) by the same
+    // 16 px it keeps from the bottom edge on a desktop.
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] z-50 flex justify-center min-[820px]:bottom-4">
       <Toast key={current.id} item={current} />
     </div>
   );

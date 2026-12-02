@@ -143,8 +143,8 @@ describe("Instance", () => {
     expect(screen.getByText("5555")).toBeInTheDocument();
     expect(screen.getByText("Data folder")).toBeInTheDocument();
     expect(screen.getByText("instances/Pie64")).toBeInTheDocument();
-    // The shell's breadcrumb already reads Fleet / Pie64, so the header does not say it
-    // a second time.
+    // The rail already marks Farm on an instance page and links back from there, so the
+    // header carries no link of its own.
     const header = container.querySelector("header") as HTMLElement;
     expect(within(header).queryByRole("link", { name: "Fleet" })).not.toBeInTheDocument();
   });
