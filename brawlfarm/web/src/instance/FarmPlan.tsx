@@ -27,6 +27,14 @@ import { toast } from "../lib/toast";
 const PRESTIGE_GOAL = 1000; // core/farmplan.PRESTIGE_GOAL: prestige finishes a brawler here
 const DEBOUNCE_MS = 500; // a typed field saves once the typing stops, not per keystroke
 const ROSTER_CAP = 12; // the open list draws this many, then offers the rest
+const QUEUE_SHOWN = 2; // the panel names the next two; the whole roster is one click away
+// What each control does, read out as its description rather than drawn as prose.
+const PRESTIGE_NOTE = `Goal ${count(PRESTIGE_GOAL)}, the prestige threshold. Prestige ignores your goal and the quest-aware pick.`;
+const FALLBACK_HELP = "When the target brawler is at max rank, farm this one instead.";
+const QUEST_HELP =
+  "Applies at session start only. The instance reads the quests screen and picks an owned " +
+  "brawler that clears a quest. Your plan target wins when it clears one; otherwise the " +
+  "lowest-trophy candidate.";
 
 /** The five keys the API stores, lifted out of the enriched response. */
 function planOf(response: PlanResponse): FarmPlanBody {
@@ -269,27 +277,66 @@ export function FarmPlan({ name }: { name: string }) {
       <div className="flex items-baseline gap-2">
         <h2 className="text-[13px] font-semibold">Farm plan</h2>
         {savedAt === null ? null : (
-          <span className="ml-auto text-[11px] text-muted">
+          <span className="text-[11px] text-muted">
             {savedField} saved {hhmm(savedAt)}
           </span>
+        )}
+        {/* The whole roster opens in place: it is every owned brawler with its trophies,
+            which no other page lists, so the header link is a toggle and not a route. */}
+        {roster.length === 0 ? null : (
+          <button
+            type="button"
+            aria-expanded={showAll}
+            aria-controls="plan-roster"
+            onClick={() => setShowAll((open) => !open)}
+            className="ml-auto text-[12px] text-accent hover:underline"
+          >
+            All brawlers
+          </button>
         )}
       </div>
       {failure === null ? null : <ErrorBlock error={failure} />}
 
-      <Segmented
-        label="Plan"
-        describedBy={prestige ? prestigeNoteId : undefined}
-        value={plan.mode}
-        options={[
-          { value: "ladder", label: "Ladder" },
-          { value: "prestige", label: "Prestige" },
-        ]}
-        onChange={(mode) => {
-          // Prestige takes the goal box away, so anything half typed into it goes too.
-          if (mode !== plan.mode) cancelGoal();
-          save({ mode }, "Mode");
-        }}
-      />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Segmented
+          label="Plan"
+          describedBy={prestige ? prestigeNoteId : undefined}
+          value={plan.mode}
+          options={[
+            { value: "ladder", label: "Ladder" },
+            { value: "prestige", label: "Prestige" },
+          ]}
+          onChange={(mode) => {
+            // Prestige takes the goal box away, so anything half typed into it goes too.
+            if (mode !== plan.mode) cancelGoal();
+            save({ mode }, "Mode");
+          }}
+        />
+        <div className="ml-auto">
+          {prestige ? (
+            <span className="flex items-baseline gap-2">
+              <span className="text-[12px] text-muted">Goal</span>
+              <span className="font-mono text-[13px] tabular-nums">{count(PRESTIGE_GOAL)}</span>
+              <span id={prestigeNoteId} className="sr-only">
+                {PRESTIGE_NOTE}
+              </span>
+            </span>
+          ) : (
+            // No help line under the box: the label says what it is, and a value the
+            // panel will not save says why in the error line instead.
+            <Field
+              label="Goal"
+              id={`${name}-goal`}
+              type="number"
+              min={0}
+              value={goalText ?? String(plan.goal_trophies)}
+              onChange={onGoal}
+              onBlur={() => checkGoal(goalText ?? "")}
+              error={goalError ?? undefined}
+            />
+          )}
+        </div>
+      </div>
 
       {prestige ? (
         <Segmented
@@ -303,84 +350,7 @@ export function FarmPlan({ name }: { name: string }) {
         />
       ) : null}
 
-      {prestige ? (
-        <p id={prestigeNoteId} className="text-[12px] text-muted">
-          Goal {count(PRESTIGE_GOAL)}, the prestige threshold. Prestige ignores your goal and the
-          quest-aware pick.
-        </p>
-      ) : (
-        <Field
-          label="Goal"
-          id={`${name}-goal`}
-          type="number"
-          min={0}
-          suffix="trophies"
-          value={goalText ?? String(plan.goal_trophies)}
-          onChange={onGoal}
-          onBlur={() => checkGoal(goalText ?? "")}
-          error={goalError ?? undefined}
-          help={goalError === null ? "Whole numbers, in trophies." : undefined}
-        />
-      )}
-
-      <Switch
-        label="Maxed fallback"
-        checked={showFallback}
-        describedBy={fallbackHelpId}
-        onChange={(on) => {
-          setFallbackOn(on);
-          // Turning it off drops a name still being typed and clears the stored one;
-          // turning it on only reveals the box, because a blank fallback is the same as
-          // no fallback to the worker.
-          if (!on) {
-            cancelFallback();
-            if (plan.maxed_fallback !== null) save({ maxed_fallback: null }, "Fallback");
-          }
-        }}
-      />
-      <p id={fallbackHelpId} className="text-[12px] text-muted">
-        When the target brawler is at max rank, farm this one instead.
-      </p>
-      {showFallback ? (
-        <>
-          <Field
-            label="Fallback brawler"
-            id={`${name}-fallback`}
-            value={fallbackText ?? plan.maxed_fallback ?? ""}
-            onChange={onFallback}
-            list={listId}
-            placeholder={`Shelly${ELLIPSIS}`}
-            error={fallbackError ?? undefined}
-          />
-          <datalist id={listId}>
-            {roster.map((b) => (
-              <option key={b.id} value={b.name} />
-            ))}
-          </datalist>
-        </>
-      ) : null}
-
-      {/* The worker ignores the flag in prestige mode, so prestige hides the switch rather
-          than offering one that does nothing. Hiding writes nothing: the stored quest_aware
-          is still there when the plan goes back to ladder. */}
-      {prestige ? null : (
-        <>
-          <Switch
-            label="Pick quest brawlers"
-            checked={plan.quest_aware ?? false}
-            describedBy={questHelpId}
-            onChange={(quest_aware) => save({ quest_aware }, "Pick quest brawlers")}
-          />
-          <p id={questHelpId} className="text-[12px] text-muted">
-            Applies at session start only. The instance reads the quests screen and picks an owned
-            brawler that clears a quest. Your plan target wins when it clears one; otherwise the
-            lowest-trophy candidate.
-          </p>
-        </>
-      )}
-
-      <div className="flex flex-col gap-1">
-        <span className="text-[12px] text-muted">Current brawler</span>
+      <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2">
           <BrawlerIcon name={plan.current.brawler} />
           {/* A name is mono because it is data; the stand-in sentence is prose. */}
@@ -412,7 +382,7 @@ export function FarmPlan({ name }: { name: string }) {
           <span className="text-[13px] text-muted">{QUEUE_EMPTY}</span>
         ) : (
           <ul>
-            {plan.queue.map((brawler) => (
+            {plan.queue.slice(0, QUEUE_SHOWN).map((brawler) => (
               <li key={brawler} className="flex items-center gap-2 text-[13px]">
                 <BrawlerIcon name={brawler} />
                 <span className="font-mono">{brawler}</span>
@@ -425,56 +395,100 @@ export function FarmPlan({ name }: { name: string }) {
         )}
       </div>
 
-      {roster.length === 0 ? null : (
+      {/* The two switches share a row. What each one does is its accessible description,
+          read after its name, rather than prose under it. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Switch
+          label="Maxed fallback"
+          checked={showFallback}
+          describedBy={fallbackHelpId}
+          onChange={(on) => {
+            setFallbackOn(on);
+            // Turning it off drops a name still being typed and clears the stored one;
+            // turning it on only reveals the box, because a blank fallback is the same as
+            // no fallback to the worker.
+            if (!on) {
+              cancelFallback();
+              if (plan.maxed_fallback !== null) save({ maxed_fallback: null }, "Fallback");
+            }
+          }}
+        />
+        <span id={fallbackHelpId} className="sr-only">
+          {FALLBACK_HELP}
+        </span>
+        {/* The worker ignores the flag in prestige mode, so prestige hides the switch rather
+            than offering one that does nothing. Hiding writes nothing: the stored
+            quest_aware is still there when the plan goes back to ladder. */}
+        {prestige ? null : (
+          <div className="ml-auto flex">
+            <Switch
+              label="Pick quest brawlers"
+              checked={plan.quest_aware ?? false}
+              describedBy={questHelpId}
+              onChange={(quest_aware) => save({ quest_aware }, "Pick quest brawlers")}
+            />
+            <span id={questHelpId} className="sr-only">
+              {QUEST_HELP}
+            </span>
+          </div>
+        )}
+      </div>
+      {showFallback ? (
+        <>
+          <Field
+            label="Fallback brawler"
+            id={`${name}-fallback`}
+            value={fallbackText ?? plan.maxed_fallback ?? ""}
+            onChange={onFallback}
+            list={listId}
+            placeholder={`Shelly${ELLIPSIS}`}
+            error={fallbackError ?? undefined}
+          />
+          <datalist id={listId}>
+            {roster.map((b) => (
+              <option key={b.id} value={b.name} />
+            ))}
+          </datalist>
+        </>
+      ) : null}
+
+      {/* The API already sorts the roster by trophies descending. The list is drawn a
+          screenful at a time: a cap, a search box and a scroll box, because a roster of
+          ninety names is a wall rather than a list. */}
+      {roster.length === 0 || !showAll ? null : (
         <div className="flex flex-col gap-1">
-          <Button
-            variant="quiet"
-            size="sm"
-            aria-expanded={showAll}
-            aria-controls="plan-roster"
-            onClick={() => setShowAll((open) => !open)}
-          >
-            {showAll ? "Hide all brawlers" : "Show all brawlers"}
-          </Button>
-          {/* The API already sorts the roster by trophies descending. The list is drawn a
-              screenful at a time: a cap, a search box and a scroll box, because a roster
-              of ninety names is a wall rather than a list. */}
-          {showAll ? (
-            <>
-              <Field
-                label="Search brawlers"
-                id={`${name}-roster-search`}
-                width="full"
-                value={rosterSearch}
-                onChange={setRosterSearch}
-              />
-              <div role="presentation" className="flex gap-2 text-[12px] text-muted">
-                <span>Brawler</span>
-                <span className="ml-auto">Trophies</span>
-              </div>
-              <div className="max-h-[320px] overflow-y-auto">
-                <ul id="plan-roster" data-testid="plan-roster">
-                  {shown.map((b) => (
-                    <li
-                      key={b.id}
-                      style={{ contentVisibility: "auto" }}
-                      className="flex items-center gap-2 text-[13px]"
-                    >
-                      <BrawlerIcon name={b.name} />
-                      <span className="font-mono">{b.name}</span>
-                      <span className="ml-auto font-mono text-[12px] tabular-nums text-muted">
-                        {count(b.trophies)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              {rosterCapped && matches.length > ROSTER_CAP ? (
-                <Button variant="quiet" size="sm" onClick={() => setRosterCapped(false)}>
-                  Show all {count(matches.length)}
-                </Button>
-              ) : null}
-            </>
+          <Field
+            label="Search brawlers"
+            id={`${name}-roster-search`}
+            width="full"
+            value={rosterSearch}
+            onChange={setRosterSearch}
+          />
+          <div role="presentation" className="flex gap-2 text-[12px] text-muted">
+            <span>Brawler</span>
+            <span className="ml-auto">Trophies</span>
+          </div>
+          <div className="max-h-[320px] overflow-y-auto">
+            <ul id="plan-roster" data-testid="plan-roster">
+              {shown.map((b) => (
+                <li
+                  key={b.id}
+                  style={{ contentVisibility: "auto" }}
+                  className="flex items-center gap-2 text-[13px]"
+                >
+                  <BrawlerIcon name={b.name} />
+                  <span className="font-mono">{b.name}</span>
+                  <span className="ml-auto font-mono text-[12px] tabular-nums text-muted">
+                    {count(b.trophies)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {rosterCapped && matches.length > ROSTER_CAP ? (
+            <Button variant="quiet" size="sm" onClick={() => setRosterCapped(false)}>
+              Show all {count(matches.length)}
+            </Button>
           ) : null}
         </div>
       )}

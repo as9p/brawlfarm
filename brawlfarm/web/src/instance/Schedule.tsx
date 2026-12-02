@@ -81,6 +81,8 @@ export function Schedule({ name }: { name: string }) {
   const [hours, setHours] = useState("2");
   const [switching, setSwitching] = useState(false);
   const [busy, setBusy] = useState<null | "start" | "redraw">(null);
+  const [runOpen, setRunOpen] = useState(false);
+  const runId = `${name}-run-now`;
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(
@@ -234,20 +236,6 @@ export function Schedule({ name }: { name: string }) {
             ))}
           </div>
 
-          <ul
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted"
-            data-testid="schedule-legend"
-          >
-            {LEGEND.map((item) => (
-              <li key={item.key} className="flex items-center gap-1.5">
-                <span className={item.swatch} aria-hidden="true" />
-                {item.word}
-              </li>
-            ))}
-          </ul>
-
-          <p className="text-[11px] text-muted">{LOCAL}</p>
-
           {/* A bar is hard to read in a narrow column, so the same blocks say themselves
               in words there instead. */}
           <ul
@@ -285,62 +273,95 @@ export function Schedule({ name }: { name: string }) {
         </div>
       )}
 
-      <div className="flex flex-wrap items-end gap-2">
-        <Field
-          label="Run for"
-          id={`${name}-hours`}
-          type="number"
-          min={MIN_HOURS}
-          max={MAX_HOURS}
-          step={0.5}
-          inputMode="decimal"
-          suffix="hours"
-          help={RUN_FOR_HELP}
-          error={typed && !runnable ? RUN_FOR_ERROR : undefined}
-          value={hours}
-          onChange={setHours}
-        />
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={!runnable || busy === "start"}
-          // A disabled control still says why, and a busy one is not a wrong one.
-          disabledReason={
-            !runnable
-              ? "Enter a number of hours"
-              : busy === "start"
-                ? `Starting${ELLIPSIS}`
-                : undefined
-          }
-          onClick={() => {
-            void run(
-              "start",
-              startInstance(name, parsed),
-              `Running ${name} for ${parsed} h`,
-            );
-          }}
-        >
-          Start
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={busy === "redraw"}
-          disabledReason={busy === "redraw" ? `Redrawing${ELLIPSIS}` : undefined}
-          onClick={() => {
-            void run(
-              "redraw",
-              patchSchedule(name, { redraw: true }),
-              "Redrawing today… new sessions appear within a minute.",
-            );
-            for (const delay of REDRAW_REFETCH_MS) {
-              timers.current.push(setTimeout(refetch, delay));
-            }
-          }}
-        >
-          Draw new sessions
-        </Button>
+      {/* One quiet line: the legend and the time zone on the left, and the controls that
+          act right now behind a disclosure on the right, closed by default so the panel
+          stays a glance and still loses nothing. */}
+      <div className="flex items-start gap-3">
+        {payload.sessions.length === 0 ? null : (
+          <ul
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted"
+            data-testid="schedule-legend"
+          >
+            {LEGEND.map((item) => (
+              <li key={item.key} className="flex items-center gap-1.5">
+                <span className={item.swatch} aria-hidden="true" />
+                {item.word}
+              </li>
+            ))}
+            <li>{LOCAL}</li>
+          </ul>
+        )}
+        <div className="ml-auto shrink-0">
+          <Button
+            variant="quiet"
+            size="sm"
+            aria-expanded={runOpen}
+            aria-controls={runId}
+            onClick={() => setRunOpen((open) => !open)}
+          >
+            Run now
+          </Button>
+        </div>
       </div>
+
+      {runOpen ? (
+        <div id={runId} className="flex flex-wrap items-end gap-2">
+          <Field
+            label="Run for"
+            id={`${name}-hours`}
+            type="number"
+            min={MIN_HOURS}
+            max={MAX_HOURS}
+            step={0.5}
+            inputMode="decimal"
+            suffix="hours"
+            help={RUN_FOR_HELP}
+            error={typed && !runnable ? RUN_FOR_ERROR : undefined}
+            value={hours}
+            onChange={setHours}
+          />
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={!runnable || busy === "start"}
+            // A disabled control still says why, and a busy one is not a wrong one.
+            disabledReason={
+              !runnable
+                ? "Enter a number of hours"
+                : busy === "start"
+                  ? `Starting${ELLIPSIS}`
+                  : undefined
+            }
+            onClick={() => {
+              void run(
+                "start",
+                startInstance(name, parsed),
+                `Running ${name} for ${parsed} h`,
+              );
+            }}
+          >
+            Start
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busy === "redraw"}
+            disabledReason={busy === "redraw" ? `Redrawing${ELLIPSIS}` : undefined}
+            onClick={() => {
+              void run(
+                "redraw",
+                patchSchedule(name, { redraw: true }),
+                "Redrawing today… new sessions appear within a minute.",
+              );
+              for (const delay of REDRAW_REFETCH_MS) {
+                timers.current.push(setTimeout(refetch, delay));
+              }
+            }}
+          >
+            Draw new sessions
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }
