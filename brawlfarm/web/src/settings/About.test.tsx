@@ -111,15 +111,17 @@ describe("Settings > About", () => {
       ),
     ).toBeInTheDocument();
     // The home folder is on the health payload but belongs to the Data section's tooltip.
-    expect(screen.queryByText(/C:\/data\/brawlfarm/)).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "About" })).queryByText(/C:\/data\/brawlfarm/),
+    ).not.toBeInTheDocument();
   });
 
-  it("puts Theme at the top, above the version and the links", async () => {
+  it("puts the version first, then Theme and the links", async () => {
     server();
     mount();
     const heading = await screen.findByRole("heading", { level: 3, name: "Theme" });
     const version = await screen.findByText("brawlfarm 1.0.0");
-    expect(heading.compareDocumentPosition(version) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+    expect(version.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
   });

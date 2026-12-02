@@ -17,7 +17,7 @@
  */
 import { type ReactNode, useRef, useState } from "react";
 
-import { SettingRow } from "./SettingRow";
+import { SettingGrid, SettingRow } from "./SettingRow";
 import {
   type SettingsPatch,
   fieldError,
@@ -37,6 +37,8 @@ interface Toggle {
   loc: string;
   title: string;
   description: string;
+  /** At most one short muted hint shown beside the title. */
+  hint?: string;
   /** What turning an advanced switch off costs. Undefined on a basic row, which is also
    * what says a row carries no Changed tag. */
   off?: string;
@@ -53,11 +55,13 @@ function behavior<K extends BehaviorSwitch>(
   key: K,
   title: string,
   description: string,
+  hint?: string,
 ): Toggle {
   return {
     loc: `behavior.${key}`,
     title,
     description,
+    hint,
     read: (settings) => settings.behavior[key],
     write: (settings, next) => {
       settings.behavior[key] = next;
@@ -93,6 +97,7 @@ const BASIC: readonly Toggle[] = [
     "opportunity_cost",
     "Skip far-off tiers",
     "Skips brawlers whose next tier is more than a session away.",
+    "over a session away",
   ),
   behavior("gas_aware", "Leave the gas early", "Moves away from the gas one ring sooner."),
   behavior("bush_hide", "Hide in bushes", "Hides in bushes when the map allows."),
@@ -249,7 +254,9 @@ export function Behavior({ settingsPatch }: { settingsPatch: SettingsPatch }) {
           )
         }
         description={describe(row)}
+        hint={row.hint}
         error={fieldError(fieldErrors, row.loc)}
+        layout="switch"
       >
         <Switch
           checked={row.read(settings)}
@@ -264,12 +271,14 @@ export function Behavior({ settingsPatch }: { settingsPatch: SettingsPatch }) {
   return (
     <div>
       {failure !== null && <ErrorBlock error={failure} />}
-      <div>
+      <SettingGrid>
         {rows(BASIC, false)}
         <SettingRow
           title="Schedule"
           description={SCHEDULE_DESCRIPTION}
+          hint="about 9 h a day"
           error={fieldError(fieldErrors, "scheduler.default_enabled")}
+          layout="switch"
         >
           <Switch
             checked={settings.scheduler.default_enabled}
@@ -285,7 +294,7 @@ export function Behavior({ settingsPatch }: { settingsPatch: SettingsPatch }) {
             label="Schedule on by default"
           />
         </SettingRow>
-      </div>
+      </SettingGrid>
 
       <div className="mt-4">
         <div className="flex items-center gap-2">
@@ -302,7 +311,7 @@ export function Behavior({ settingsPatch }: { settingsPatch: SettingsPatch }) {
         </div>
         {showAdvanced && (
           <div id={ADVANCED_BLOCK} className="mt-2">
-            {rows(ADVANCED, true)}
+            <SettingGrid>{rows(ADVANCED, true)}</SettingGrid>
             {defaults !== null && (
               <div className="mt-2">
                 <Button

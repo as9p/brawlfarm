@@ -20,6 +20,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { SettingGrid } from "./SettingRow";
 import { type SettingsPatch } from "./useSettingsPatch";
 import { getHealth } from "../api/health";
 import { deleteInstanceData } from "../api/instances";
@@ -157,41 +158,49 @@ export function Data({ settingsPatch }: { settingsPatch: SettingsPatch }) {
   ];
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-2">
-        {/* The title is on a wrapper rather than on Button, so Button's props stay exactly
-            as phase 4 left them. data-private is what the screenshot pass blurs. */}
-        <span title={health?.home} data-private>
-          <Button variant="secondary" onClick={openFolder}>
-            Open data folder
-          </Button>
-        </span>
-        {health !== undefined && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span data-private className="font-mono text-[12px] break-all text-muted">
-              {health.home}
-            </span>
-            <Button variant="secondary" size="sm" onClick={copyPath}>
+    <div>
+      <SettingGrid>
+        <div className="flex min-h-[49px] min-w-0 items-center gap-2.5 border-b border-line py-2.5">
+          <h3 className="w-[116px] shrink-0 text-[13px] font-medium">Data folder</h3>
+          {/* data-private is what the screenshot pass blurs. The full path is the Open
+              button's title, as the one line truncates it. */}
+          <span
+            data-private
+            className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted"
+          >
+            {health?.home ?? ""}
+          </span>
+          {health !== undefined && (
+            <Button variant="quiet" size="sm" onClick={copyPath}>
               Copy
             </Button>
-          </div>
-        )}
-      </div>
+          )}
+          {/* The title is on a wrapper rather than on Button, so Button's props stay exactly
+              as phase 4 left them. */}
+          <span title={health?.home} data-private>
+            <Button variant="secondary" size="sm" onClick={openFolder}>
+              Open data folder
+            </Button>
+          </span>
+        </div>
+      </SettingGrid>
 
-      <div className="rounded-[10px] border border-bad p-3">
-        <h3 className="text-[13px] font-semibold">Danger zone</h3>
-        <p className="mt-0.5 text-[12px] text-muted">These cannot be undone.</p>
-        <ul className="mt-2">
+      <div className="mt-4">
+        <h3 className="inline text-[13px] font-semibold">Danger zone</h3>
+        <p className="ml-2 inline text-[12px] text-muted">These cannot be undone.</p>
+        <ul className="mt-1 grid grid-cols-1 gap-x-8 min-[820px]:grid-cols-2 min-[1180px]:grid-cols-3">
           {zoneRows.map((row) => (
             <li
               key={row.key}
-              className="flex flex-wrap items-center gap-3 border-b border-line py-2 last:border-b-0"
+              className="flex min-h-[49px] min-w-0 flex-wrap items-center gap-2.5 border-b border-line py-2.5"
             >
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h4 className="text-[13px] font-medium">{row.title}</h4>
-                <p className="text-[12px] text-muted">{row.note}</p>
+                <p className="truncate text-[12px] text-muted" title={row.note}>
+                  {row.note}
+                </p>
               </div>
-              <span className="ml-auto">
+              <span className="shrink-0">
                 <Button variant="danger" size="sm" onClick={row.onClick}>
                   {row.action}
                 </Button>

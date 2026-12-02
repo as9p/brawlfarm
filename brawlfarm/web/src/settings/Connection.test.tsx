@@ -1,5 +1,5 @@
 /** Settings > Connection: the adb path with the chip from one scan, and the masked token. */
-import { fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
+import { fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -94,7 +94,9 @@ describe("Settings > Connection", () => {
     );
     // The sentence is Behavior's one copy, so this section does not say it again.
     expect(
-      screen.queryByText("Applies the next time an instance starts."),
+      within(screen.getByRole("region", { name: "Connection" })).queryByText(
+        "Applies the next time an instance starts.",
+      ),
     ).not.toBeInTheDocument();
 
     fireEvent.change(box, { target: { value: "D:/portable/adb.exe" } });
@@ -134,9 +136,9 @@ describe("Settings > Connection", () => {
     // not in the 280 px column that cut the path off at "HD".
     expect(box.closest('[class*="w-[280px]"]')).toBeNull();
     expect(box.closest('[class*="mt-2"][class*="w-full"]')).not.toBeNull();
-    // The token is a short value and stays in the column.
+    // The token is a short value and stays beside its label in the row.
     expect(
-      screen.getByLabelText("Brawl Stars API token").closest('[class*="w-[280px]"]'),
+      screen.getByLabelText("Brawl Stars API token").closest('[class*="flex-1"]'),
     ).not.toBeNull();
   });
 

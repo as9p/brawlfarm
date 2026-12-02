@@ -11,7 +11,7 @@
  */
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes } from "react-router";
 
 import { Shell } from "./app/Shell";
 import { Calibration } from "./calibration/Calibration";
@@ -103,8 +103,9 @@ function ShellRoutes() {
         <Route path="/instances/:name" element={<Instance />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/calibration" element={<Calibration />} />
-        <Route path="/settings" element={<Navigate to="/settings/instances" replace />} />
-        <Route path="/settings/:section" element={<Settings />} />
+        {/* One route with an optional section, so the long page's own URL rewrites never
+            swap the matched route and remount it. */}
+        <Route path="/settings/:section?" element={<Settings />} />
       </Routes>
     </Shell>
   );

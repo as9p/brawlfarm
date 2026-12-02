@@ -408,7 +408,18 @@ export function Instances({ settingsPatch }: { settingsPatch: SettingsPatch }) {
   ];
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
+      {failure !== null && <ErrorBlock error={failure} />}
+
+      <Table
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.name}
+        empty="No instances yet. Add one or scan for BlueStacks and MuMu."
+      />
+
+      {/* Under the table, as the long page's mock has them: the list first, then the two
+          ways to grow it. */}
       <div className="flex items-center gap-2">
         <Button variant="primary" size="sm" onClick={() => startEdit(NEW_ROW)}>
           Add instance
@@ -420,22 +431,10 @@ export function Instances({ settingsPatch }: { settingsPatch: SettingsPatch }) {
           disabledReason="Scanning…"
           onClick={scanAgain}
         >
-          Scan again
+          Scan for emulators
         </Button>
+        <p className="sr-only">Scan for emulators finds running BlueStacks and MuMu instances.</p>
       </div>
-
-      <p className="text-[12px] text-muted">
-        Scan again finds running BlueStacks and MuMu instances.
-      </p>
-
-      {failure !== null && <ErrorBlock error={failure} />}
-
-      <Table
-        columns={columns}
-        rows={rows}
-        rowKey={(row) => row.name}
-        empty="No instances yet. Add one or scan for BlueStacks and MuMu."
-      />
     </div>
   );
 }

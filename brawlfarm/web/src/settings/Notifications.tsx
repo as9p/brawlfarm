@@ -19,7 +19,7 @@
 import { useState } from "react";
 
 import { NOTIFY_EVENT_LABELS } from "./events";
-import { SettingRow } from "./SettingRow";
+import { SettingGrid, SettingRow } from "./SettingRow";
 import {
   type SettingsPatch,
   fieldError,
@@ -200,7 +200,7 @@ export function Notifications({ settingsPatch }: { settingsPatch: SettingsPatch 
     <div>
       {failure !== null && <ErrorBlock error={failure} />}
 
-      <div>
+      <SettingGrid>
         {CHANNELS.map((channel) => (
           <ChannelRow
             key={channel.field}
@@ -212,13 +212,13 @@ export function Notifications({ settingsPatch }: { settingsPatch: SettingsPatch 
             onFailure={setFailure}
           />
         ))}
-      </div>
+      </SettingGrid>
 
       <div className="mt-4">
         <h3 className="text-[13px] font-semibold">Send me</h3>
-        <ul className="mt-2 grid gap-1.5">
+        <ul className="mt-1 grid grid-cols-1 gap-x-8 min-[820px]:grid-cols-2 min-[1180px]:grid-cols-3">
           {EVENT_ROWS.map((event) => (
-            <li key={event.kind}>
+            <li key={event.kind} className="flex min-h-[41px] items-center border-b border-line">
               <label className="inline-flex items-center gap-2 text-[13px]">
                 <input
                   type="checkbox"
@@ -234,7 +234,7 @@ export function Notifications({ settingsPatch }: { settingsPatch: SettingsPatch 
         </ul>
       </div>
 
-      <div className="mt-4 flex items-center gap-2">
+      <div className="mt-3 flex items-center gap-2">
         <Button
           variant="secondary"
           disabled={!hasChannel || sending}

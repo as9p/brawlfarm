@@ -292,7 +292,7 @@ describe("Settings > Instances", () => {
     });
     mount();
     await rows();
-    await userEvent.click(screen.getByRole("button", { name: "Scan again" }));
+    await userEvent.click(screen.getByRole("button", { name: "Scan for emulators" }));
     await waitFor(() => {
       expect(puts(calls)).toHaveLength(1);
     });
@@ -339,7 +339,7 @@ describe("Settings > Instances", () => {
     );
     expect(screen.queryByRole("columnheader", { name: "ADB port" })).toBeNull();
     expect(
-      screen.getByText("Scan again finds running BlueStacks and MuMu instances."),
+      screen.getByText("Scan for emulators finds running BlueStacks and MuMu instances."),
     ).toBeInTheDocument();
     // An example tag rather than the word TAG, and the ellipsis for what is cut off.
     expect(within(pie64).getByLabelText("Player tag for Pie64")).toHaveAttribute(
@@ -445,7 +445,7 @@ describe("Settings > Instances", () => {
     });
     const view = mount();
     await rows();
-    await userEvent.click(screen.getByRole("button", { name: "Scan again" }));
+    await userEvent.click(screen.getByRole("button", { name: "Scan for emulators" }));
     await waitFor(() => {
       expect(puts(first.calls)).toHaveLength(1);
     });
@@ -463,7 +463,7 @@ describe("Settings > Instances", () => {
     const second = server();
     mount();
     await rows();
-    await userEvent.click(screen.getByRole("button", { name: "Scan again" }));
+    await userEvent.click(screen.getByRole("button", { name: "Scan for emulators" }));
     await waitFor(() => {
       expect(toastMessages()).toEqual(["No new instances found"]);
     });

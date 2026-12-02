@@ -21,7 +21,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
-import { SettingRow } from "./SettingRow";
+import { SettingGrid, SettingRow } from "./SettingRow";
 import {
   type SettingsPatch,
   fieldError,
@@ -116,6 +116,7 @@ export function Connection({ settingsPatch }: { settingsPatch: SettingsPatch }) 
     <div>
       {failure !== null && <ErrorBlock error={failure} />}
 
+      <SettingGrid>
       <SettingRow
         title="ADB path"
         description="brawlfarm needs HD-Adb.exe from the BlueStacks folder."
@@ -158,7 +159,7 @@ export function Connection({ settingsPatch }: { settingsPatch: SettingsPatch }) 
       </SettingRow>
 
       <SettingRow
-        title="Brawl Stars API token"
+        title="API token"
         description={TOKEN_LINE}
         error={fieldError(fieldErrors, "connection.brawl_api_token")}
       >
@@ -186,7 +187,7 @@ export function Connection({ settingsPatch }: { settingsPatch: SettingsPatch }) 
               </Button>
               {checking && <Chip tone="idle">Checking…</Chip>}
             </div>
-            <p className="text-[12px] text-muted">Uses the saved token and player tag.</p>
+            <p className="sr-only">Uses the saved token and player tag.</p>
             {!checking && check !== null && (
               <ConnectionStrip
                 status={check.status}
@@ -196,6 +197,7 @@ export function Connection({ settingsPatch }: { settingsPatch: SettingsPatch }) 
           </div>
         </div>
       </SettingRow>
+      </SettingGrid>
     </div>
   );
 }
