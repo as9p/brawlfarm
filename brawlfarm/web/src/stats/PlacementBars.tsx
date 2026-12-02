@@ -53,7 +53,7 @@ export function placementRows(rows: StatsPlacement[]): PlacementRow[] {
 
 export function PlacementBars({ rows }: PlacementBarsProps) {
   return (
-    <section className="flex flex-col gap-2 rounded-[10px] border border-line bg-panel p-3">
+    <section className="flex flex-col gap-2 px-4 py-3">
       <h2 className="text-[13px] font-semibold">Placement</h2>
       <ul className="flex flex-col gap-1.5">
         {placementRows(rows).map((row) => {

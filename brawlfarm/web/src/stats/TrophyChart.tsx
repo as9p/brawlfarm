@@ -331,7 +331,7 @@ export function TrophyChart({ series, instances, range, view, onView }: TrophyCh
   ];
 
   return (
-    <section className="flex flex-col gap-2 rounded-[10px] border border-line bg-panel p-3">
+    <section className="flex flex-col gap-2 px-4 py-3">
       <div className="flex items-center gap-3">
         <h2 className="text-[13px] font-semibold">{captionFor(range)}</h2>
         <div data-testid="chart-legend" className="flex flex-wrap items-center gap-3">

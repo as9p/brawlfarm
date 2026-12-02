@@ -106,7 +106,7 @@ function columnsFor(range: StatsRange): Column<StatsGame>[] {
 
 export function RecentGames({ rows, range }: RecentGamesProps) {
   return (
-    <section className="flex flex-col gap-2 rounded-[10px] border border-line bg-panel p-3">
+    <section className="flex flex-col gap-2 px-4 py-3">
       <h2 className="text-[13px] font-semibold">Recent games</h2>
       <Table
         columns={columnsFor(range)}

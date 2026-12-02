@@ -29,7 +29,7 @@ function valueTone(row: StatsTrophiesByPlacement): string {
 
 export function TrophiesByPlacement({ rows }: TrophiesByPlacementProps) {
   return (
-    <section className="flex flex-col gap-2 rounded-[10px] border border-line bg-panel p-3">
+    <section className="flex flex-col gap-2 px-4 py-3">
       <h2 className="text-[13px] font-semibold">Trophies by placement</h2>
       <ul className="grid grid-cols-2 gap-2 min-[520px]:grid-cols-4">
         {rows.map((row) => (

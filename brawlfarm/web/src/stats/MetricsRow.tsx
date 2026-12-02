@@ -88,7 +88,7 @@ export function MetricsRow({ summary, placements }: MetricsRowProps) {
   const placed = placements.reduce((sum, row) => sum + row.games, 0);
   const placedTone = placed < FEW_PLACED ? "text-muted" : undefined;
   return (
-    <div className="grid grid-cols-2 items-start gap-y-2 rounded-[10px] border border-line bg-panel px-3 py-2 min-[600px]:grid-cols-3 min-[1024px]:flex min-[1024px]:flex-wrap min-[1024px]:gap-y-0">
+    <div className="grid grid-cols-2 items-start gap-y-2 min-[600px]:grid-cols-3 min-[1024px]:flex min-[1024px]:flex-wrap min-[1024px]:gap-y-0">
       <Figure label="Games" value={num(summary.games)} />
       <Figure
         label="Trophies"

@@ -19,6 +19,7 @@ import { ConnectionStrip } from "./ConnectionStrip";
 import { MetricsRow } from "./MetricsRow";
 import { PlacementBars } from "./PlacementBars";
 import { RecentGames } from "./RecentGames";
+import { SessionBand } from "./SessionBand";
 import { StatsToolbar } from "./StatsToolbar";
 import { TrophiesByPlacement } from "./TrophiesByPlacement";
 import { type StatsView, TrophyChart } from "./TrophyChart";
@@ -50,15 +51,22 @@ export function parseView(raw: string | null): StatsView {
   return VIEWS.includes((raw ?? "") as StatsView) ? (raw as StatsView) : DEFAULT_VIEW;
 }
 
+/** A region of the page: a hairline under it, edge to edge. */
+const REGION = "border-b border-line";
+
+/** The KPI band's six cells at the height a figure and its label take, then the body, so
+ * the page does not jump when the numbers land. */
 function Skeleton() {
   return (
-    <div data-testid="stats-skeleton" className="flex flex-col gap-3">
-      <div className="flex gap-3 rounded-[10px] border border-line bg-panel px-3 py-2">
+    <div data-testid="stats-skeleton" className="flex flex-col">
+      <div className={`grid grid-cols-2 gap-3 px-4 py-3 min-[600px]:grid-cols-3 min-[1024px]:grid-cols-6 ${REGION}`}>
         {[0, 1, 2, 3, 4, 5].map((i) => (
-          <div key={i} data-block="" className="h-[18px] flex-1 rounded-[4px] bg-panel-2" />
+          <div key={i} data-block="" className="h-[40px] rounded-[4px] bg-panel-2" />
         ))}
       </div>
-      <div data-block="" className="h-[180px] rounded-[10px] bg-panel-2" />
+      <div className="px-4 py-3">
+        <div data-block="" className="h-[180px] rounded-[4px] bg-panel-2" />
+      </div>
     </div>
   );
 }
@@ -147,64 +155,106 @@ export function Stats() {
   // Without the instance list there is nothing to pick and nothing to scope, so the
   // toolbar stays out of this one and the skeleton is left to the pending state alone:
   // a failed list would otherwise sit on the skeleton forever.
+  const header = (
+    <header className={`flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 ${REGION}`}>
+      <h1 className="text-[17px] leading-none font-semibold">Stats</h1>
+      {/* A row of its own on a phone: beside the title it wraps into a column the title
+          would then centre against. */}
+      {instancesQuery.isError ? null : (
+        <div className="min-w-0 flex-1 max-[819px]:basis-full">{toolbar}</div>
+      )}
+    </header>
+  );
+
   if (instancesQuery.isError) {
     return (
-      <section className="flex flex-col gap-3">
-        <h1 className="text-[28px] font-semibold tracking-tight">Stats</h1>
-        <ErrorBlock
-          error={instancesQuery.error}
-          onRetry={() => void instancesQuery.refetch()}
-        />
+      <section className="flex flex-col">
+        {header}
+        <div className="p-4">
+          <ErrorBlock
+            error={instancesQuery.error}
+            onRetry={() => void instancesQuery.refetch()}
+          />
+        </div>
       </section>
     );
   }
 
   if (stats.isError) {
     return (
-      <section className="flex flex-col gap-3">
-        <h1 className="text-[28px] font-semibold tracking-tight">Stats</h1>
-        {toolbar}
-        <ErrorBlock error={stats.error} onRetry={() => void stats.refetch()} />
+      <section className="flex flex-col">
+        {header}
+        <div className="p-4">
+          <ErrorBlock error={stats.error} onRetry={() => void stats.refetch()} />
+        </div>
       </section>
     );
   }
 
+  const selectedInstances = (instancesQuery.data ?? []).filter((inst) =>
+    selected.includes(inst.name),
+  );
+
   return (
-    <section className="flex flex-col gap-3">
-      <h1 className="text-[28px] font-semibold tracking-tight">Stats</h1>
-      {toolbar}
-      {/* Above the empty state on purpose: a missing token explains the empty page. */}
-      {strip}
+    <section className="flex flex-col">
+      {header}
+      {/* Above the empty state on purpose: a missing token explains the empty page. The
+          wrapper collapses when the strip has nothing to say. */}
+      <div className="px-4 pt-3 empty:hidden">{strip}</div>
       {stats.data === undefined ? (
         <Skeleton />
       ) : stats.data.summary.games === 0 ? (
-        <p className="text-[13px] text-muted">Stats appear after the first match.</p>
+        <p className="px-4 py-3 text-[13px] text-muted">Stats appear after the first match.</p>
       ) : (
         <>
-          <div data-testid="metrics-row">
+          <div data-testid="metrics-row" className={`px-4 py-3 ${REGION}`}>
             <MetricsRow summary={stats.data.summary} placements={stats.data.placements} />
           </div>
-          <TrophyChart
-            series={stats.data.series}
-            instances={selected}
-            range={range}
-            view={view}
-            onView={(next) => write({ view: next })}
-          />
-          {/* min-w-0 on both cells: a grid item's minimum is its content's width, so the
+          <div className={REGION}>
+            <SessionBand instances={selectedInstances} />
+          </div>
+          {/* Two columns from 820 px, the right one as wide as the mock's 380 px. Below
+              that both columns dissolve (contents) into one, and the order classes put
+              placement and trophies by placement between the chart and the brawlers.
+              min-w-0 on both columns: a grid item's minimum is its content's width, so the
               brawler table would otherwise widen the column past a phone screen instead of
               scrolling inside its own overflow wrapper. */}
-          <div className="grid items-start gap-3 min-[900px]:grid-cols-[1fr_320px]">
-            <section className="flex min-w-0 flex-col gap-2 rounded-[10px] border border-line bg-panel p-3">
-              <h2 className="text-[13px] font-semibold">Brawlers</h2>
-              <BrawlerTable rows={stats.data.brawlers} />
-            </section>
-            <div className="flex min-w-0 flex-col gap-3">
-              <PlacementBars rows={stats.data.placements} />
-              <TrophiesByPlacement rows={stats.data.summary.trophies_by_placement} />
+          <div
+            data-testid="stats-body"
+            className="flex flex-col min-[820px]:grid min-[820px]:grid-cols-[minmax(0,1fr)_380px]"
+          >
+            <div
+              data-testid="stats-left"
+              className="flex min-w-0 flex-col max-[819px]:contents min-[820px]:border-r min-[820px]:border-line"
+            >
+              <div className={`order-1 min-w-0 ${REGION}`}>
+                <TrophyChart
+                  series={stats.data.series}
+                  instances={selected}
+                  range={range}
+                  view={view}
+                  onView={(next) => write({ view: next })}
+                />
+              </div>
+              <section
+                className={`order-4 flex min-w-0 flex-col gap-2 px-4 py-3 ${REGION} min-[820px]:border-b-0`}
+              >
+                <h2 className="text-[13px] font-semibold">Brawlers</h2>
+                <BrawlerTable rows={stats.data.brawlers} />
+              </section>
+            </div>
+            <div data-testid="stats-right" className="flex min-w-0 flex-col max-[819px]:contents">
+              <div className={`order-2 min-w-0 ${REGION}`}>
+                <PlacementBars rows={stats.data.placements} />
+              </div>
+              <div className={`order-3 min-w-0 ${REGION}`}>
+                <TrophiesByPlacement rows={stats.data.summary.trophies_by_placement} />
+              </div>
+              <div className="order-5 min-w-0">
+                <RecentGames rows={stats.data.recent} range={range} />
+              </div>
             </div>
           </div>
-          <RecentGames rows={stats.data.recent} range={range} />
         </>
       )}
     </section>
