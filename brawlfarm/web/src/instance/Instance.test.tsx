@@ -117,7 +117,7 @@ describe("Instance", () => {
     stubPage([makeInstance({ name: "Pie64_1" })]);
     mountPage();
     expect(
-      await screen.findByText("No instance by that name. Open Fleet to pick one."),
+      await screen.findByText("No instance by that name. Pick one from Farm."),
     ).toBeInTheDocument();
   });
 

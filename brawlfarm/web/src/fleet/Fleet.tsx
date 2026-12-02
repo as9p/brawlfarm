@@ -25,6 +25,7 @@ import { TodayKpis } from "../home/TodayKpis";
 import { Feed } from "../instance/Feed";
 import { sessionLine } from "../instance/Instance";
 import { NO_INSTANCES_YET } from "../lib/copy";
+import { FleetActions } from "./FleetActions";
 import { plural } from "../lib/format";
 
 /** A lane's shape before the first list arrives, so the page does not jump when the real
@@ -98,6 +99,9 @@ export function Fleet() {
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-3">
           {loading ? null : <span className="text-[13px] text-muted">{sessionLine(fleet)}</span>}
+          {/* A farm of one never reaches the board, so the pair always means more than a
+              lane's own Stop and Start. */}
+          {loading ? null : <FleetActions fleet={fleet} />}
           <Link to="/settings/instances" className={buttonClass("secondary", "sm")}>
             Add instance
           </Link>

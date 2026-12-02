@@ -180,7 +180,7 @@ export function InstanceView({ name }: { name: string }) {
     return <ErrorBlock error={fleet.error} onRetry={() => void fleet.refetch()} />;
   }
   const inst = fleet.data.find((row) => row.name === name);
-  if (inst === undefined) return <ErrorBlock error={new ApiError(404, "No instance by that name. Open Fleet to pick one.")} />;
+  if (inst === undefined) return <ErrorBlock error={new ApiError(404, "No instance by that name. Pick one from Farm.")} />;
 
   const summary = stats.data?.summary;
   return (

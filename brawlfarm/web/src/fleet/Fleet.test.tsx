@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Fleet } from "./Fleet";
+import { Toaster } from "../components/ui/Toast";
 import { closeEvents, setEventSourceFactory } from "../live/useEvents";
 import { resetToasts } from "../lib/toast";
 import { silentStream, stubFarm } from "../test/farm";
@@ -97,6 +98,39 @@ describe("Fleet", () => {
     await userEvent.click(within(stopped).getByRole("button", { name: "Start" }));
     await waitFor(() => {
       expect(calls.some((call) => call.url === "/api/instances/Rvc64_1/start")).toBe(true);
+    });
+  });
+
+  it("stops every instance from the header, and the undo starts only the one that ran", async () => {
+    const calls = stubFarm(FLEET);
+    renderWithProviders(
+      <>
+        <Fleet />
+        <Toaster />
+      </>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Stop all" }));
+    await waitFor(() => {
+      expect(calls.filter((call) => call.url.endsWith("/stop")).map((call) => call.url)).toEqual([
+        "/api/instances/Rvc64/stop",
+        "/api/instances/Rvc64_1/stop",
+        "/api/instances/Rvc64_2/stop",
+      ]);
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => {
+      expect(calls.filter((call) => call.url.endsWith("/start")).map((call) => call.url)).toEqual([
+        "/api/instances/Rvc64/start",
+      ]);
+    });
+  });
+
+  it("starts every instance from the header", async () => {
+    const calls = stubFarm(FLEET);
+    renderWithProviders(<Fleet />);
+    await userEvent.click(await screen.findByRole("button", { name: "Start all" }));
+    await waitFor(() => {
+      expect(calls.filter((call) => call.url.endsWith("/start"))).toHaveLength(3);
     });
   });
 
