@@ -501,6 +501,15 @@ GALLERY_CANNON_LEFT = (200, 620)
 GALLERY_CANNON_RIGHT = (1400, 620)
 GALLERY_MAX_ROUNDS = 30  # cannon taps per session, three times the live count, then fall through
 
+# Forced DROP THE CLAW tutorial (live on Pie64, 1600x900, 2026-12-02): it stalled the farm for
+# seven hours. Single taps on its clock button do nothing, even repeated; one 2 s hold
+# (`input swipe 1390 720 1392 722 2000`) dropped the claw. A free capsule ("Tap to open!") and
+# a reward reveal follow, and the normal drop tap-through clears those. See
+# states.is_forced_claw.
+CLAW_BUTTON = (1390, 720)
+CLAW_HOLD_MS = 2000
+CLAW_MAX_ROUNDS = 5  # holds per session, then fall through to the drop/BACK/recover ladder
+
 # Android "Rate Brawl Stars" dialog (LATER / NEVER / REVIEW). Live on MuMu, 2026-11-28: it
 # opened over the Daily Wins screen after a match, ignored the safe-point taps and BACK, and
 # ended in recover("stuck_returning") after 2.5 minutes. It is a native dialog, so a cheap

@@ -220,6 +220,7 @@ class Controller:
         # the in-match modal scan so it costs ~nothing on the playing hot path.
         self._ceremony_count = 0  # ceremony screens cleared in the current run cycle
         self._gallery_rounds = 0  # forced-gallery cannon taps this session, never reset
+        self._claw_rounds = 0  # forced-claw button holds this session, never reset
         self._playing_modal_i = 0  # in-match iteration counter for the modal scan
         self._blind_since: float | None = None  # playing without an IN_MATCH frame since
         self._blind_reported = False  # that stretch already logged as blind_playing
@@ -529,6 +530,13 @@ class Controller:
         # per session; once exhausted we fall through to the drop/BACK/recover ladder below.
         if states.is_forced_gallery(screen) and self._gallery_rounds < config.GALLERY_MAX_ROUNDS:
             self.handle_forced_gallery()
+            self.unknown_clears = 0
+            return
+        # The forced DROP THE CLAW tutorial (live on Pie64, 2026-12-02). Its button ignores
+        # taps, so the drop tap-through below never cleared it and the worker looped
+        # recover("stuck_returning") for seven hours. Bounded by CLAW_MAX_ROUNDS per session.
+        if states.is_forced_claw(screen) and self._claw_rounds < config.CLAW_MAX_ROUNDS:
+            self.handle_forced_claw(screen)
             self.unknown_clears = 0
             return
         # A brawler-unlock CEREMONY (single green CTA: LET'S GO / GOT IT) or the
@@ -1672,6 +1680,20 @@ class Controller:
         self.log(f"forced gallery -> cannon tap {n}/{config.GALLERY_MAX_ROUNDS}")
         point = config.GALLERY_CANNON_LEFT if n % 2 else config.GALLERY_CANNON_RIGHT
         self.tap(point, kind="gallery_cannon")
+        time.sleep(config.TAP_SETTLE)
+
+    def handle_forced_claw(self, screen) -> None:
+        """The forced DROP THE CLAW tutorial: only a press-and-hold on its clock button drops
+        the claw (taps are ignored). One hold per loop pass, so each follows a fresh
+        is_forced_claw check. The first hold saves the screen for the event log.
+        phase_returning holds the per-session cap, config.CLAW_MAX_ROUNDS."""
+        self._claw_rounds += 1
+        n = self._claw_rounds
+        if n == 1:
+            self.event_shot(screen, "forced_claw")
+        self.dl.event("forced_claw", round=n)
+        self.log(f"forced claw -> hold the button {n}/{config.CLAW_MAX_ROUNDS}")
+        adb.tap_hold(*config.CLAW_BUTTON, config.CLAW_HOLD_MS)
         time.sleep(config.TAP_SETTLE)
 
     def handle_team_invite(self, screen) -> None:
