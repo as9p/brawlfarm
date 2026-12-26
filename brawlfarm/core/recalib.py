@@ -59,7 +59,6 @@ def record(
     suspicious: bool,
     threshold: int,
     *,
-    per_day: bool = False,
     today: str | None = None,
 ) -> tuple[bool, int]:
     """Fold one observation for ``surface`` into its streak; persist atomically.
@@ -80,12 +79,9 @@ def record(
     today = today or date.today().isoformat()
     streak = int(entry.get("streak") or 0)
     if suspicious:
-        if not (per_day and entry.get("last_inc_date") == today):
-            streak += 1
-            entry["last_inc_date"] = today
+        streak += 1
     else:
         streak = 0
-        entry.pop("last_inc_date", None)
     entry["streak"] = streak
     fire = streak >= threshold and entry.get("last_alert_date") != today
     if fire:

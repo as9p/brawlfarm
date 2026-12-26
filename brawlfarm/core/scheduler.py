@@ -109,7 +109,6 @@ SESSION_MU, SESSION_SIGMA = math.log(58), 0.45
 SESSION_LO_MIN, SESSION_HI_MIN = 30, 120
 LONG_SESSION_P = 0.15
 LONG_LO_MIN, LONG_HI_MIN = 120, 150
-SESSION_HARD_CAP_MIN = 150
 # Breaks ("random hourly" gaps): lognormal clipped to [45, 125] min — the round-6
 # replacement for the old [45 min, 4 h] gap + the deleted sleep block. mu = ln(70)
 # centres breaks a bit over an hour; the ceiling keeps a "regular" break from growing
@@ -187,11 +186,6 @@ def _read_json(path: Path) -> dict | None:
         return json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return None
-
-
-def _write_json(path: Path, payload: dict) -> None:
-    """Atomic write so a reader never catches a half-written file (core/jsonio.py)."""
-    atomic_write_json(path, payload)
 
 
 def _iso(dt: datetime) -> str:
@@ -276,19 +270,17 @@ def draw_day_plan(
     nonce: int,
     *,
     wake: datetime | None = None,
-    phase_min: float | None = None,
     prev_day_end: datetime | None = None,
-    attempt: int = 0,
 ) -> dict:
-    """PURE: draw one account play-day. Same (salt, tag, date, nonce, wake/phase,
-    prev_day_end, attempt) -> bit-identical plan. All timestamps are naive LOCAL
+    """PURE: draw one account play-day. Same (salt, tag, date, nonce, wake,
+    prev_day_end) -> bit-identical plan. All timestamps are naive LOCAL
     absolute datetimes serialized as ISO strings.
 
     The day is the local 00:00 -> 24:00 window. The alternation begins at
     ``max(midnight + PHASE, prev_day_end + seam_break, wake)`` and runs session ->
     break -> session -> … until the next-midnight boundary, truncating a session
     that would cross it. PHASE is the deterministic per-account cross-account
-    stagger offset (seed-drawn unless ``phase_min`` is given).
+    stagger offset, drawn from the seed.
 
     SEAM BREAK (round-6 MAJOR fix, review #67): yesterday's last session often gets
     truncated exactly at 24:00, and a bare ``midnight + phase`` start could put
@@ -307,9 +299,8 @@ def draw_day_plan(
     the computed start so phase+seam win; a fresh mid-day enable passes a later
     ``wake`` so the day doesn't backfill the morning; a re-derive passes the
     snapshotted first-session start (which already baked in the seam) so the lost
-    plan reproduces bit-for-bit. ``attempt`` is kept for signature stability; the
-    simplified stagger never redraws, so it only varies the seed if nonzero."""
-    rng = _rng(salt, tag, date_str, nonce, f"day{attempt}" if attempt else "")
+    plan reproduces bit-for-bit."""
+    rng = _rng(salt, tag, date_str, nonce, "")
     day0 = datetime.strptime(date_str, "%Y-%m-%d")
     day_end = day0 + timedelta(days=1)  # the next-midnight boundary
 
@@ -317,12 +308,10 @@ def draw_day_plan(
     # snapshotted start as `wake` reproduces the plan bit-for-bit):
     #   1. phase draw   2. seam-break draw   3. the outing specs   4. session/break loop.
     # The three leading draws are ALWAYS consumed in full — even when their value is
-    # overridden or unused (phase_min given / prev_day_end None / fewer outings active)
+    # unused (prev_day_end None / fewer outings active)
     # — so the stream position for the session loop never depends on which floors were
     # supplied or how many outings end up placed.
-    drawn_phase = rng.uniform(PHASE_LO_MIN, PHASE_HI_MIN)
-    if phase_min is None:
-        phase_min = drawn_phase
+    phase_min = rng.uniform(PHASE_LO_MIN, PHASE_HI_MIN)
     seam_break = _draw_break(rng)  # slot 2: a real [45,125] min break across midnight
     outings = _draw_outings(rng)  # slot 3 (r8): [(target_min_of_day, duration_min), …]
     start = day0 + timedelta(minutes=phase_min)
@@ -332,8 +321,6 @@ def draw_day_plan(
             start = seam_floor
     if wake is not None and wake > start:  # mid-day enable / re-derive: keep the floor
         start = wake
-    if start < day0:
-        start = day0
 
     sessions: list[dict] = []
     t = start
@@ -487,9 +474,7 @@ def evaluate(
 
     `played` is accepted for signature stability (the tick still tracks
     games_played_today for display) but is otherwise UNUSED since round 6 removed
-    the games budget. ``max_games`` is left in the block (always None) so old
-    consumers reading the key don't KeyError — the watchdog/manager just won't add a
-    --max-games arg anymore."""
+    the games budget."""
 
     def block(state, reason, until=None, max_minutes=None):
         return {
@@ -497,7 +482,6 @@ def evaluate(
             "reason": reason,
             "until": until,
             "max_minutes": max_minutes,
-            "max_games": None,  # round 6: games budget removed (key kept, always None)
             "enabled": enabled,
             "updated_at": _iso(now),
         }
@@ -571,7 +555,6 @@ def _instance_items() -> list[tuple[str, dict]]:
 
 def _draw_account_day(
     salt: str,
-    name: str,
     tag: str,
     st: dict,
     date_str: str,
@@ -623,7 +606,6 @@ def _draw_account_day(
             "nonce_used": nonce,
             "wake": plan["sessions"][0]["start"] if plan["sessions"] else _iso(wake),
             "day_end": plan["day_end"],
-            "total_h": plan["total_minutes"] / 60.0,
             # the seam carry-over (see docstring); test plans have no real midnight
             # seam, so leave last_session_end untouched for them.
             "seam_prev": _iso(seam_prev) if seam_prev is not None else None,
@@ -634,7 +616,7 @@ def _draw_account_day(
     return plan
 
 
-def _plan_current(plan: dict | None, st: dict, nonce: int, now: datetime) -> bool:
+def _plan_current(plan: dict | None, nonce: int, now: datetime) -> bool:
     """Is the existing schedule.json plan still the live play-day?"""
     if not plan or not plan.get("day_end"):
         return False
@@ -661,6 +643,20 @@ def _state_current(st: dict, nonce: int, now: datetime) -> bool:
 # --- the tick (the only writer of state + schedule files) --------------------------
 
 
+def _live_override(name: str, now: datetime) -> dict | None:
+    """The account's override, or None. An expired or malformed file is deleted here."""
+    override = _read_json(_override_path(name))
+    if not override:
+        return None
+    try:
+        if now < _parse(override["until"]):
+            return override
+    except (KeyError, ValueError):
+        pass
+    _override_path(name).unlink(missing_ok=True)
+    return None
+
+
 def tick(now: datetime | None = None) -> int:
     now = now or datetime.now()
     try:
@@ -677,11 +673,10 @@ def tick(now: datetime | None = None) -> int:
                     "reason": "scheduler_error",
                     "until": None,
                     "max_minutes": None,
-                    "max_games": None,
                     "enabled": False,
                     "updated_at": _iso(now),
                 }
-                _write_json(_schedule_path(name), sched)
+                atomic_write_json(_schedule_path(name), sched)
             except Exception:
                 pass
         return 1
@@ -724,18 +719,10 @@ def _tick_inner(now: datetime) -> int:
         for name, _ in items:
             # Stop overrides (/stop) hold even here — same v3.1 #5 rule as the
             # per-account path in evaluate(); expired/malformed ones are pruned.
-            override = _read_json(_override_path(name))
-            if override:
-                try:
-                    if now >= _parse(override["until"]):
-                        _override_path(name).unlink(missing_ok=True)
-                        override = None
-                except (KeyError, ValueError):
-                    _override_path(name).unlink(missing_ok=True)
-                    override = None
+            override = _live_override(name, now)
             sched = _read_json(_schedule_path(name)) or {"account": name}
             sched["desired"] = evaluate(now, None, 0, override, enabled=False)
-            _write_json(_schedule_path(name), sched)
+            atomic_write_json(_schedule_path(name), sched)
             parts.append(f"{name}={sched['desired']['state']}({sched['desired']['reason']})")
         log.info("tick %s  %s", _iso(now), "  ".join(parts))
         return 0
@@ -758,7 +745,7 @@ def _tick_inner(now: datetime) -> int:
             continue
         st = accounts.setdefault(name, {})
         nonce = int(c.get("nonce") or 0)
-        if _plan_current(plans[name], st, nonce, now):
+        if _plan_current(plans[name], nonce, now):
             continue
         if _state_current(st, nonce, now):
             # plan file lost mid-day: re-derive THE SAME day from the state
@@ -771,7 +758,7 @@ def _tick_inner(now: datetime) -> int:
             # midnight, i.e. a mid-day enable.)
             date_str = now.strftime("%Y-%m-%d")
             wake = now
-        plan = _draw_account_day(salt, name, inst["tag"], st, date_str, nonce, wake)
+        plan = _draw_account_day(salt, inst["tag"], st, date_str, nonce, wake)
         plan["account"] = name
         plans[name] = plan
         log.info(
@@ -788,15 +775,7 @@ def _tick_inner(now: datetime) -> int:
     for name, _ in items:
         c = ctl(name)
         enabled = _ctl_enabled(c)
-        override = _read_json(_override_path(name))
-        if override:
-            try:
-                if now >= _parse(override["until"]):
-                    _override_path(name).unlink(missing_ok=True)  # expired
-                    override = None
-            except (KeyError, ValueError):
-                _override_path(name).unlink(missing_ok=True)
-                override = None
+        override = _live_override(name, now)
         plan = plans.get(name) if enabled else None
         played = 0
         if enabled and plan and plan.get("sessions") is not None:
@@ -822,14 +801,14 @@ def _tick_inner(now: datetime) -> int:
         sched["desired"] = desired
         if enabled:
             sched["games_played_today"] = played
-        _write_json(_schedule_path(name), sched)
+        atomic_write_json(_schedule_path(name), sched)
         extra = ""
         if desired["state"] == "run" and desired.get("max_minutes"):
             extra = f" {desired['max_minutes']:.0f}m left"
         until = f" until {_hhmm(desired.get('until'))}" if desired.get("until") else ""
         parts.append(f"{name}={desired['state']}({desired['reason']}{until}{extra})")
 
-    _write_json(_state_path(), state)
+    atomic_write_json(_state_path(), state)
     log.info("tick %s  %s", _iso(now), "  ".join(parts))
     return 0
 
@@ -860,7 +839,7 @@ def simulate_draws(
         tag = config.INSTANCES[name]["tag"]
         # `wake` = the day's midnight; draw_day_plan applies the seed phase as the
         # real start. (A fresh midnight draw, so the phase always wins the floor.)
-        plan = _draw_account_day(salt, name, tag, st, now.strftime("%Y-%m-%d"), 0, now)
+        plan = _draw_account_day(salt, tag, st, now.strftime("%Y-%m-%d"), 0, now)
         plan["account"] = name
         out[name].append(plan)
         # roll to the next local midnight (== this plan's day_end) and draw again
@@ -962,7 +941,7 @@ def set_enabled(names: list[str], enabled: bool) -> None:
     for n in names:
         accts.setdefault(n, {"nonce": 0})["enabled"] = enabled
     c["updated_at"] = _iso(datetime.now())
-    _write_json(_control_path(), c)
+    atomic_write_json(_control_path(), c)
 
 
 def bump_nonce(name: str) -> int:
@@ -974,13 +953,13 @@ def bump_nonce(name: str) -> int:
     a = c.setdefault("accounts", {}).setdefault(name, {"nonce": 0})
     a["nonce"] = int(a.get("nonce") or 0) + 1
     c["updated_at"] = _iso(datetime.now())
-    _write_json(_control_path(), c)
+    atomic_write_json(_control_path(), c)
     return a["nonce"]
 
 
 def write_override(name: str, mode: str, until: datetime) -> None:
     """Manual override (/start during a scheduled stop, /stop during a session)."""
-    _write_json(
+    atomic_write_json(
         _override_path(name),
         {"mode": mode, "until": _iso(until), "set_at": _iso(datetime.now())},
     )
@@ -1031,21 +1010,7 @@ def desired_from(sched: dict | None, now: datetime | None = None) -> dict | None
         age = ((now or datetime.now()) - _parse(d["updated_at"])).total_seconds()
     except (KeyError, ValueError):
         return None
-    return d if 0 <= age <= DESIRED_FRESH_S or age < 0 else None
-
-
-def enabled_from(sched: dict | None) -> bool:
-    """Is the scheduler ON, from an ALREADY-READ schedule dict? (v3 §A4 contract,
-    the read-once twin of manager.schedule_enabled.) A top-level ``enabled`` key
-    wins, else ``desired.enabled``; missing → DEFAULT_ENABLED (DEFAULT-ON unless
-    set_default_enabled says otherwise)."""
-    sched = sched or {}
-    if "enabled" in sched:
-        return bool(sched["enabled"])
-    d = sched.get("desired") or {}
-    if "enabled" in d:
-        return bool(d["enabled"])
-    return DEFAULT_ENABLED
+    return d if age <= DESIRED_FRESH_S else None
 
 
 def sched_desired(name: str, now: datetime | None = None) -> dict | None:

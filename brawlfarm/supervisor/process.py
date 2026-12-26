@@ -135,11 +135,6 @@ def _default_runner(cmd: list[str], timeout_s: float) -> str:
     ).stdout
 
 
-def _python_runner(cmd: list[str], timeout_s: float) -> str:
-    """Test hook: run a .py stand-in for HD-Adb.exe through the interpreter."""
-    return _default_runner([sys.executable, *cmd], timeout_s)
-
-
 def instance_online(
     adb_path: str, port: int, timeout_s: float = 15.0, runner: Runner = _default_runner
 ) -> bool:

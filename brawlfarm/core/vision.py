@@ -13,7 +13,6 @@ Each Match carries the center point, so the bot can tap it directly.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -91,10 +90,6 @@ def _stat_key(name: str) -> tuple[str, int]:
 
 def _load_template(name: str) -> np.ndarray:
     return _read_template(*_stat_key(name))
-
-
-def _load_template_gray(name: str) -> np.ndarray:
-    return _read_template_gray(*_stat_key(name))
 
 
 @lru_cache(maxsize=16)
@@ -320,15 +315,6 @@ def read_text(screen: np.ndarray, region: tuple | None = None, scale: float = 2.
     """OCR a region (or the whole frame) and return all detected text joined into
     one string. Returns "" if nothing is read."""
     return " ".join(text for text, _ in read_lines(screen, region, scale)).strip()
-
-
-def read_int(screen: np.ndarray, region: tuple | None = None, scale: float = 3.0) -> int | None:
-    """Read the first integer in `region` (trophy total, players "N/12", "Teams
-    left: N", ...). Strips thousands separators. Returns None if no digits found.
-    Uses a higher default `scale` since number labels are usually small."""
-    text = read_text(screen, region, scale=scale)
-    m = re.search(r"-?\d[\d,]*", text)
-    return int(m.group(0).replace(",", "")) if m else None
 
 
 def find_text(

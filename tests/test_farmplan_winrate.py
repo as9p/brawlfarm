@@ -41,27 +41,16 @@ def _write_games(tmp_path, rows):
     return tmp_path
 
 
+def _count_reads(monkeypatch) -> list:
+    """Record every read of the win-rate stats. A stub that raises proves nothing here:
+    the pick swallows any exception and falls back to the plain ladder flow."""
+    reads: list = []
+    monkeypatch.setattr(farmplan, "_winrate_stats_v2", lambda *a: reads.append(a) or ({}, None))
+    return reads
+
+
 def _on(monkeypatch):
     monkeypatch.setattr(config, "WINRATE_AWARE", True)
-
-
-# --- rates_by_brawler (the stat) -------------------------------------------------
-
-
-def test_rates_by_brawler_window_and_filters(tmp_path):
-    rows = [("CROW", -3, "True")] * 5  # ages out of CROW's 20-game window
-    rows += [("CROW", 4, "True")] * 20
-    rows += [("CROW", -9, "False")] * 10  # non-showdown rows don't count
-    rows += [("NITA", 2, "True")] * 3
-    rows += [("NITA", "", "True")] * 2  # missing trophyChange (API gap) skipped
-    d = _write_games(tmp_path, rows)
-    rates = farmplan.rates_by_brawler(data_dir=d)
-    assert rates["CROW"] == (4.0, 20)  # only the last 20, showdown only
-    assert rates["NITA"] == (2.0, 3)
-
-
-def test_rates_by_brawler_missing_csv_is_empty(tmp_path):
-    assert farmplan.rates_by_brawler(data_dir=tmp_path) == {}
 
 
 # --- ladder promotion + the rails ------------------------------------------------
@@ -185,10 +174,7 @@ def test_ladder_promotes_within_the_excluded_pool(tmp_path, monkeypatch):
 def test_prestige_never_consults_the_stats(tmp_path, monkeypatch):
     _on(monkeypatch)
 
-    def boom(*a, **k):
-        raise AssertionError("prestige must never read win-rate stats")
-
-    monkeypatch.setattr(farmplan, "_winrate_stats", boom)
+    reads = _count_reads(monkeypatch)
     brawlers = _bs(("A", 36), ("B", 140))
     t, g = farmplan.choose_target(
         {"mode": "prestige", "prestige_start": "lowest", "goal_trophies": 1000},
@@ -196,6 +182,7 @@ def test_prestige_never_consults_the_stats(tmp_path, monkeypatch):
         data_dir=tmp_path,
     )
     assert (t, g) == ("A", 1000)
+    assert reads == []
 
 
 # --- fail-open: missing/garbled csv, kill switch -----------------------------------
@@ -226,14 +213,12 @@ def test_garbled_csv_is_today_exactly(tmp_path, monkeypatch):
 def test_kill_switch_pins_old_behavior_and_skips_the_read(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "WINRATE_AWARE", False)
 
-    def boom(*a, **k):
-        raise AssertionError("kill switch must prevent any games.csv read")
-
-    monkeypatch.setattr(farmplan, "_winrate_stats", boom)
+    reads = _count_reads(monkeypatch)
     d = _promotable(tmp_path)
     plan = {"mode": "ladder", "goal_trophies": 1000}
     brawlers = _bs(("MINNIE", 500), ("HOT", 550), ("HIGH", 720))
     assert farmplan.choose_target(plan, brawlers, data_dir=d) == (None, 600)
+    assert reads == []
 
 
 def test_default_data_dir_is_config_data_dir(tmp_path, monkeypatch):
@@ -253,9 +238,7 @@ def test_unaliased_mode_never_consults_the_stats(tmp_path, monkeypatch):
     flow — (None, goal) — without ever reading win-rate stats."""
     _on(monkeypatch)
 
-    def boom(*a, **k):
-        raise AssertionError("an unaliased mode must never read win-rate stats")
-
-    monkeypatch.setattr(farmplan, "_winrate_stats", boom)
+    reads = _count_reads(monkeypatch)
     t, g = farmplan.choose_target({"mode": "least"}, _bs(("A", 36), ("B", 140)), data_dir=tmp_path)
     assert (t, g) == (None, 1000)
+    assert reads == []

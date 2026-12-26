@@ -321,10 +321,9 @@ WINRATE_OPPORTUNITY_COST = os.environ.get("BRAWL_WINRATE_OPPORTUNITY_COST", "0")
 # points, farmplan re-orders the LEGAL candidates (owned brawlers below the current
 # step goal — so the ladder floor invariant is untouched by construction) by their
 # trailing net trophy rate, and promotes the top one only when it beats the
-# roster-minimum brawler's score by >= WINRATE_MARGIN trophies/game. Margin +
-# min-sample + neutral-prior are the anti-churn rails: a brawler with fewer than
-# WINRATE_MIN_GAMES logged showdown games scores the account-wide trailing mean
-# (neither favored nor punished), so a fresh/missing/garbled games.csv degrades
+# roster-minimum brawler's score by >= WINRATE_MARGIN trophies/game. Margin and
+# shrinkage are the anti-churn rails: a brawler with few logged showdown games is
+# pulled toward the account-wide mean (neither favored nor punished), so a fresh/missing/garbled games.csv degrades
 # bit-identically to today's lowest-trophy flow. Prestige mode never consults any
 # of this (its pick is a goal statement, never overridden).
 # Offline replay vs the live farms' games.csv + live API rosters (2026-06-10,
@@ -338,8 +337,6 @@ WINRATE_OPPORTUNITY_COST = os.environ.get("BRAWL_WINRATE_OPPORTUNITY_COST", "0")
 # (FAST_INPUT-style convention). Ships ON: the margin gate keeps "on"
 # conservative until the data clearly favors a candidate.
 WINRATE_AWARE = os.environ.get("BRAWL_WINRATE_AWARE", "1") != "0"
-WINRATE_WINDOW = 20  # v1 trailing window (kept for the v1-vs-v2 replay/back-compat)
-WINRATE_MIN_GAMES = 10  # v1 min-sample (kept for the replay); v2 uses shrinkage
 WINRATE_MARGIN = 1.0  # promote only when top beats the roster-minimum by this
 
 # --- Win-rate model v2 (r8, legacy research note "winrate model", not ported) --

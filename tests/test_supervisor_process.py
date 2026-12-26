@@ -14,6 +14,12 @@ import pytest
 
 from brawlfarm.supervisor import process as P
 
+
+def _python_runner(cmd: list[str], timeout_s: float) -> str:
+    """Run a .py stand-in for HD-Adb.exe through the interpreter."""
+    return P._default_runner([sys.executable, *cmd], timeout_s)
+
+
 SLEEPER = "import time; time.sleep(60)"
 
 
@@ -141,9 +147,9 @@ def test_instance_online_parses_adb_output(tmp_path: Path) -> None:
         "else: print('List of devices attached\\n127.0.0.1:5555\\tdevice\\n127.0.0.1:5565\\toffline\\n')\n",
         encoding="utf-8",
     )
-    assert P.instance_online(str(fake), 5555, runner=P._python_runner) is True
-    assert P.instance_online(str(fake), 5565, runner=P._python_runner) is False
-    assert P.instance_online(str(fake), 5575, runner=P._python_runner) is False
+    assert P.instance_online(str(fake), 5555, runner=_python_runner) is True
+    assert P.instance_online(str(fake), 5565, runner=_python_runner) is False
+    assert P.instance_online(str(fake), 5575, runner=_python_runner) is False
 
 
 def test_instance_online_fails_open_on_probe_errors(tmp_path: Path) -> None:
@@ -151,5 +157,5 @@ def test_instance_online_fails_open_on_probe_errors(tmp_path: Path) -> None:
     slow = tmp_path / "slow.py"
     slow.write_text("import time; time.sleep(5)", encoding="utf-8")
     t0 = time.monotonic()
-    assert P.instance_online(str(slow), 5555, timeout_s=0.5, runner=P._python_runner) is True
+    assert P.instance_online(str(slow), 5555, timeout_s=0.5, runner=_python_runner) is True
     assert time.monotonic() - t0 < 4

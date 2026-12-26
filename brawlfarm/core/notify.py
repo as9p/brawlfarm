@@ -13,9 +13,8 @@ All network errors are swallowed — a failed alert must never crash or stall th
 farm loop.
 
 Entry points:
-  notify(title, message, screenshot=None) -> bool
-      Low-level send. `screenshot` may be a BGR numpy frame (from adb.screencap())
-      or a path; it's attached as a PNG. Returns True if a backend accepted it.
+  notify(title, message) -> bool
+      Low-level send. Returns True if a backend accepted it.
   maybe_alert(kind, fields) -> None
       Convenience used by the data logger: turns a session event (kind + fields)
       into a text alert. Safe to call very often; only ALERT_KINDS actually fire.
@@ -30,7 +29,6 @@ Entry points:
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 import time
@@ -173,24 +171,8 @@ def ping_healthchecks(*, getter=None) -> bool:
         return False
 
 
-def _encode_png(screenshot) -> bytes | None:
-    """Accept a BGR numpy frame or a path; return PNG bytes (or None on failure)."""
-    if screenshot is None:
-        return None
-    try:
-        if isinstance(screenshot, (str, os.PathLike)):
-            with open(screenshot, "rb") as f:
-                return f.read()
-        import cv2  # local import: only needed when actually attaching an image
-
-        ok, buf = cv2.imencode(".png", screenshot)
-        return buf.tobytes() if ok else None
-    except Exception:
-        return None
-
-
-def notify(title: str, message: str, screenshot=None) -> bool:
-    """Send title/message (+ optional screenshot) to every configured backend.
+def notify(title: str, message: str) -> bool:
+    """Send title/message to every configured backend.
     Returns True if any backend accepted it. Never raises."""
     if not configured():
         return False
@@ -199,46 +181,30 @@ def notify(title: str, message: str, screenshot=None) -> bool:
     except Exception:
         return False
 
-    png = _encode_png(screenshot)
     sent = False
     url = _webhook_url()
     if url:
-        sent |= _send_discord(requests, url, title, message, png)
+        sent |= _send_discord(requests, url, title, message)
     server, topic = _ntfy()
     if topic:
-        sent |= _send_ntfy(requests, server, topic, title, message, png)
+        sent |= _send_ntfy(requests, server, topic, title, message)
     return sent
 
 
-def _send_discord(requests, url, title, message, png) -> bool:
+def _send_discord(requests, url, title, message) -> bool:
     content = f"**{title}**\n{message}"[:1900]
     try:
-        if png is not None:
-            r = requests.post(
-                url,
-                data={"payload_json": json.dumps({"content": content})},
-                files={"file": ("screen.png", png, "image/png")},
-                timeout=10,
-            )
-        else:
-            r = requests.post(url, json={"content": content}, timeout=10)
+        r = requests.post(url, json={"content": content}, timeout=10)
         return r.status_code < 300
     except Exception:
         return False
 
 
-def _send_ntfy(requests, server, topic, title, message, png) -> bool:
+def _send_ntfy(requests, server, topic, title, message) -> bool:
     url = f"{server}/{topic}"
     headers = {"Title": _ascii(title), "Priority": "high", "Tags": "warning"}
     try:
-        if png is not None:
-            # ntfy attaches the request body as a file when Filename is set; the
-            # human text rides along in the Message header (also latin-1-only).
-            headers["Filename"] = "screen.png"
-            headers["Message"] = _ascii(message)
-            r = requests.put(url, data=png, headers=headers, timeout=10)
-        else:
-            r = requests.post(url, data=message.encode("utf-8"), headers=headers, timeout=10)
+        r = requests.post(url, data=message.encode("utf-8"), headers=headers, timeout=10)
         return r.status_code < 300
     except Exception:
         return False
@@ -305,9 +271,9 @@ def send_test(
         return results
 
     if webhook:
-        results["webhook"] = _send_discord(requests, webhook, title, message, None)
+        results["webhook"] = _send_discord(requests, webhook, title, message)
     if topic:
-        results["ntfy"] = _send_ntfy(requests, server, topic, title, message, None)
+        results["ntfy"] = _send_ntfy(requests, server, topic, title, message)
     if ping:
         try:
             response = requests.get(ping, timeout=5)

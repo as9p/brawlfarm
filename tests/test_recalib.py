@@ -46,28 +46,6 @@ def test_cooldown_one_alert_per_day_streak_keeps_counting(tmp_path):
     assert (fire, streak) == (True, 4)  # re-fires tomorrow while still broken
 
 
-def test_per_day_dedupes_multi_session_days(tmp_path):
-    # day-based surfaces use "N consecutive DAYS": two sessions on one day = 1 bump.
-    # (recalib.record is surface-agnostic — "daily_surface" stands in for any per_day
-    # surface now that shop_freebie is gone.)
-    fire, streak = recalib.record(
-        tmp_path, "daily_surface", True, 3, per_day=True, today="2026-06-10"
-    )
-    assert (fire, streak) == (False, 1)
-    fire, streak = recalib.record(
-        tmp_path, "daily_surface", True, 3, per_day=True, today="2026-06-10"
-    )
-    assert (fire, streak) == (False, 1)  # same day: no second bump
-    fire, streak = recalib.record(
-        tmp_path, "daily_surface", True, 3, per_day=True, today="2026-06-11"
-    )
-    assert (fire, streak) == (False, 2)
-    fire, streak = recalib.record(
-        tmp_path, "daily_surface", True, 3, per_day=True, today="2026-06-12"
-    )
-    assert (fire, streak) == (True, 3)
-
-
 def test_state_persists_across_calls_and_surfaces_are_independent(tmp_path):
     recalib.record(tmp_path, "other", True, 5, today="2026-06-10")
     recalib.record(tmp_path, "brawlers", True, 5, today="2026-06-10")

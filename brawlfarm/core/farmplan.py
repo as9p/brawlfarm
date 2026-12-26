@@ -62,7 +62,7 @@ trigger stays on. The live accounts run prestige/lowest, which never rotates.
 Ladder selection additionally carries the WIN-RATE BIAS (Q2, legacy planning note
 "winrate-aware farming", not ported): candidates inside the current step
 band are ordered by their trailing net trophy rate from games.csv
-(:func:`rates_by_brawler`), and a clearly-hotter one (>= config.WINRATE_MARGIN
+(:func:`shrunk_rates`), and a clearly-hotter one (>= config.WINRATE_MARGIN
 over the roster minimum's score) is promoted — picked BY NAME — instead of the
 literal minimum. Margin + min-sample + neutral-prior rails mean every uncertain
 case (fresh csv, under-sampled brawlers, near-ties) falls through to today's
@@ -272,43 +272,12 @@ def shrunk_rates(
     """Public v2 view: UPPER brawler name -> empirical-Bayes-shrunk recency rate,
     plus the account mean mu0 (None if the csv is missing/garbled/empty). A
     brawler with NO logged games is absent from the dict (the caller scores it as
-    mu0). Used by the replay tool and the selection/rotation logic."""
+    mu0). Used by the selection and rotation logic."""
     stats, mu0 = _winrate_stats_v2(data_dir)
     if mu0 is None:
         return {}, None
     k = config.WINRATE_PRIOR_K
     return {n: _shrink(ewma, neff, mu0, k) for n, (ewma, neff) in stats.items()}, mu0
-
-
-# Back-compat: the original trailing-mean view (last config.WINRATE_WINDOW games)
-# is still exposed for any external caller / the v1-vs-v2 replay comparison.
-
-
-def _winrate_stats(
-    data_dir: str | Path | None, window: int
-) -> tuple[dict[str, tuple[float, int]], float | None]:
-    """v1 stat (kept for the replay comparison + back-compat): per-brawler trailing
-    MEAN over the last ``window`` showdown games, plus the account-wide trailing
-    mean over the last ``window`` games (the v1 neutral prior). Missing/garbled
-    csv -> ({}, None). Shares the :func:`_iter_showdown_changes` scan."""
-    per: dict[str, deque] = {}
-    overall: deque = deque(maxlen=window)
-    for name, change in _iter_showdown_changes(data_dir):
-        per.setdefault(name, deque(maxlen=window)).append(change)
-        overall.append(change)
-    rates = {n: (sum(w) / len(w), len(w)) for n, w in per.items()}
-    return rates, (sum(overall) / len(overall) if overall else None)
-
-
-def rates_by_brawler(
-    data_dir: str | Path | None = None, window: int | None = None
-) -> dict[str, tuple[float, int]]:
-    """v1 trailing per-brawler showdown rates from games.csv: UPPER name ->
-    (mean trophyChange/game over the last ``window`` games, games counted).
-    Kept for back-compat + the v1-vs-v2 replay. Window defaults to
-    config.WINRATE_WINDOW. Missing/garbled csv -> {}."""
-    per, _ = _winrate_stats(data_dir, window or config.WINRATE_WINDOW)
-    return per
 
 
 def _winrate_pick(pool: list[dict], step_goal: int, data_dir: str | Path | None) -> str | None:
@@ -584,7 +553,3 @@ def recent_winstreak(
     if len(changes) < k:
         return False  # not enough evidence to call it a streak
     return all(c > 0 for c in changes[-k:])
-
-
-# v5: advance_after_goal (the manual-mode queue popper) is GONE with the mode —
-# ladder/prestige both self-advance from the live roster.
