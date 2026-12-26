@@ -237,7 +237,6 @@ describe("Stats", () => {
           player_tag: "#2P0YLQ9",
           state: "stopped",
           session: null,
-          last_session: null,
         }),
       ],
     });

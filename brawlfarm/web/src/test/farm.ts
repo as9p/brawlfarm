@@ -29,8 +29,16 @@ export function makeRecent(count: number): StatsGame[] {
   }));
 }
 
-export function stubFarm(instances: InstancePayload[], recent: StatsGame[] = []): FetchCall[] {
+/** `answer` speaks first: a test that needs one route to fail returns that response and
+ * null for the rest. */
+export function stubFarm(
+  instances: InstancePayload[],
+  recent: StatsGame[] = [],
+  answer: (url: string) => Response | null = () => null,
+): FetchCall[] {
   return stubFetch((url) => {
+    const special = answer(url);
+    if (special !== null) return special;
     if (url === "/api/instances") return jsonResponse({ instances });
     if (url.startsWith("/api/stats")) {
       return jsonResponse(

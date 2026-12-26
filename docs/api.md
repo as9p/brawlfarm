@@ -7,7 +7,7 @@ The API binds 127.0.0.1 only and has no authentication: anything that can reach 
 | Method | Path | What it does |
 | --- | --- | --- |
 | GET | `/api/health` | version, data directory, instance count, uptime, whether the play extra is installed |
-| GET | `/api/instances` | one payload per instance: state, phase, session, today's games and trophies, and the last finished session |
+| GET | `/api/instances` | one payload per instance: state, phase, session, and today's games and trophies |
 | POST | `/api/instances/{name}/start` | start, or run for `{"hours": N}` |
 | POST | `/api/instances/{name}/stop` | stop after the current match |
 | POST | `/api/instances/{name}/stop-now` | kill the worker by its PID, only while a stop is pending |

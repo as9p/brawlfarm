@@ -21,8 +21,9 @@ import { StateChip } from "../components/ui/StateChip";
 import { Switch } from "../components/ui/Switch";
 import { Table } from "../components/ui/Table";
 import type { InstanceState } from "../api/types";
-import { clock, dateTime, num, signed } from "../lib/format";
+import { dateTime, num, signed } from "../lib/format";
 import type { Tone } from "../lib/states";
+import { hhmm } from "../lib/time";
 import { toast } from "../lib/toast";
 
 const BUTTON_VARIANTS = ["primary", "secondary", "quiet", "danger"] as const;
@@ -281,10 +282,7 @@ export function Kit() {
           </Button>
           <Button
             onClick={() =>
-              toast("That did not go through. Try again.", {
-                tone: "bad",
-                retry: () => {},
-              })
+              toast("That did not go through. Try again.", { tone: "bad" })
             }
           >
             Show a bad toast
@@ -303,9 +301,9 @@ export function Kit() {
           <Sample title="t-name">
             <span className="t-name text-[13px]">{SAMPLE_TEXT}</span>
           </Sample>
-          <Sample title="num, signed, clock and dateTime">
+          <Sample title="num, signed, hhmm and dateTime">
             <span className="t-figure text-[13px]">
-              {num(41250)} {signed(86)} {clock(SAMPLE_STAMP)}{" "}
+              {num(41250)} {signed(86)} {hhmm(SAMPLE_STAMP)}{" "}
               {dateTime(SAMPLE_STAMP)}
             </span>
           </Sample>

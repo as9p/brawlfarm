@@ -8,10 +8,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { Home } from "./Home";
 import { RECENT_CAP } from "./RecentList";
+import { Toaster } from "../components/ui/Toast";
 import { closeEvents, setEventSourceFactory } from "../live/useEvents";
 import { resetToasts } from "../lib/toast";
 import { makeRecent, silentStream, stubFarm } from "../test/farm";
 import { makeInstance } from "../test/fixtures";
+import { jsonResponse } from "../test/http";
 import { renderWithProviders } from "../test/renderWithProviders";
 
 const ONE = makeInstance({ name: "Rvc64", adb_port: 5591, state: "farming" });
@@ -33,6 +35,7 @@ function mountHome() {
         <Route path="/instances/:name" element={<p>Instance page</p>} />
       </Routes>
       <Where />
+      <Toaster />
     </>,
     { route: "/" },
   );
@@ -88,6 +91,43 @@ describe("Home", () => {
       expect(calls.some((call) => call.url === "/api/instances/Rvc64_1/start")).toBe(true);
     });
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+  });
+
+  it("stops a lane with an Undo that starts it again", async () => {
+    const calls = stubFarm(TWO);
+    mountHome();
+    const lane = await screen.findByTestId("lane-Rvc64");
+    await userEvent.click(within(lane).getByRole("button", { name: "Stop" }));
+    expect(await screen.findByText("Stopping Rvc64 after this match")).toBeInTheDocument();
+    expect(calls.map((call) => call.url)).toContain("/api/instances/Rvc64/stop");
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => {
+      expect(calls.map((call) => call.url)).toContain("/api/instances/Rvc64/start");
+    });
+  });
+
+  it("says why a stop failed rather than claiming the instance is stopping", async () => {
+    stubFarm(TWO, [], (url) =>
+      url.endsWith("/stop") ? jsonResponse({ detail: "adb did not answer" }, 503) : null,
+    );
+    mountHome();
+    const lane = await screen.findByTestId("lane-Rvc64");
+    await userEvent.click(within(lane).getByRole("button", { name: "Stop" }));
+    expect(await screen.findByText("adb did not answer")).toBeInTheDocument();
+    expect(screen.queryByText("Stopping Rvc64 after this match")).not.toBeInTheDocument();
+  });
+
+  it("asks before it restarts a lane, and calls nothing until the confirm", async () => {
+    const calls = stubFarm(TWO);
+    mountHome();
+    const lane = await screen.findByTestId("lane-Rvc64");
+    await userEvent.click(within(lane).getByRole("button", { name: "Restart" }));
+    const dialog = screen.getByRole("dialog", { name: "Restart Rvc64?" });
+    expect(calls.map((call) => call.url)).not.toContain("/api/instances/Rvc64/restart");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Restart" }));
+    await waitFor(() => {
+      expect(calls.map((call) => call.url)).toContain("/api/instances/Rvc64/restart");
+    });
   });
 
   it("caps the recent games at a dozen and links the rest in Stats", async () => {

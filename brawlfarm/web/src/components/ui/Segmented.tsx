@@ -4,6 +4,8 @@
  * and End to the two ends. */
 import { type KeyboardEvent, useRef } from "react";
 
+import { FOCUS_RING } from "./focusRing";
+
 /** Generic over the option values, so a caller whose values are a union gets that union
  * back in onChange rather than a bare string it has to assert its way out of. */
 export interface SegmentedProps<T extends string> {
@@ -25,11 +27,6 @@ const ARROW_STEP: Record<string, number> = {
   ArrowRight: 1,
   ArrowDown: 1,
 };
-
-/** The one focus ring, restated on the control so it survives an ancestor that sets
- * outline-none. theme.css carries the same rule as the fallback. */
-const FOCUS_RING =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export function Segmented<T extends string>({
   value,

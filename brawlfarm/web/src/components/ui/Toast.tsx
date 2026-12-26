@@ -11,8 +11,7 @@
  *
  * An Undo is usually an API call, so a failed one has to land somewhere: it becomes a
  * second toast carrying the API's own sentence, never a silent unhandled rejection and
- * never an exception thrown out of the click handler. A Retry is the same call again and
- * fails the same way, so it answers for itself the same way.
+ * never an exception thrown out of the click handler.
  *
  * The tone reaches the reader three ways, because the colour alone reaches nobody who
  * cannot see it: the hairline takes the tone's colour, ok and bad take an icon, and a bad
@@ -27,7 +26,6 @@ import {
   type ToastItem,
   type ToastTone,
   dismissToast,
-  failureMessage,
   toast,
   useToasts,
 } from "../../lib/toast";
@@ -97,18 +95,7 @@ export function Toast({ item }: ToastProps) {
   }, [item.id, item.durationMs]);
 
   const isBad = item.tone === "bad";
-  // A retry is a failure's answer, so it reaches the screen on a bad toast only: offering
-  // it on a polite note would ask the reader to redo something that went through.
-  // Never two actions in one strip either: a reader offered both has to work out which
-  // one puts it back, so the undo stands, being the one that undoes something.
-  const retry = isBad && item.undo === undefined ? item.retry : undefined;
   const Icon = TONE_ICON[item.tone];
-
-  useEffect(() => {
-    if (item.undo !== undefined && item.retry !== undefined) {
-      console.error("toast: a toast offered both an undo and a retry; the retry was dropped");
-    }
-  }, [item.id, item.undo, item.retry]);
 
   const onUndo = () => {
     dismissToast(item.id);
@@ -120,20 +107,6 @@ export function Toast({ item }: ToastProps) {
     }).catch((failure: unknown) => {
       console.error("toast: undo failed", failure);
       toast(failure instanceof ApiError ? failure.detail : UNDO_FAILED);
-    });
-  };
-
-  const onRetry = () => {
-    dismissToast(item.id);
-    // Inside the promise for the same reason the undo is: a retry that throws on its way
-    // to its request has to reach the reader rather than die in the console.
-    new Promise<void>((resolve) => {
-      resolve(retry?.());
-    }).catch((failure: unknown) => {
-      console.error("toast: retry failed", failure);
-      // The follow-up carries no retry of its own: one that re-arms on every failure is a
-      // loop the reader has to click their way out of.
-      toast(failureMessage(failure), { tone: "bad" });
     });
   };
 
@@ -156,11 +129,6 @@ export function Toast({ item }: ToastProps) {
         {item.undo !== undefined && (
           <Button variant="quiet" size="sm" onClick={onUndo}>
             Undo
-          </Button>
-        )}
-        {retry !== undefined && (
-          <Button variant="quiet" size="sm" onClick={onRetry}>
-            Retry
           </Button>
         )}
       </div>

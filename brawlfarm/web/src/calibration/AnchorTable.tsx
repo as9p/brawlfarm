@@ -20,9 +20,8 @@ import { useEffect, useRef } from "react";
 import { anchorLabel } from "./names";
 import type { Anchor } from "../api/calibration";
 import { Table, type Column } from "../components/ui/Table";
-import { clock } from "../lib/format";
 import { TONE_TEXT, type Tone } from "../lib/states";
-import { age } from "../lib/time";
+import { age, hhmm } from "../lib/time";
 
 export interface AnchorTableProps {
   anchors: readonly Anchor[];
@@ -71,7 +70,7 @@ export function AnchorTable({ anchors, at, empty, highlight, onHighlight }: Anch
     if (anchor.found) return "just now";
     const sighting = seen.current.get(anchor.name);
     if (sighting === undefined) return "never";
-    return <span title={clock(sighting.iso)}>{age(sighting.ms, Date.now())}</span>;
+    return <span title={hhmm(sighting.iso)}>{age(sighting.ms, Date.now())}</span>;
   };
 
   const columns: readonly Column<Anchor>[] = [

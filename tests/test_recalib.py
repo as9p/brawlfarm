@@ -6,8 +6,7 @@ frames + monkeypatched nav), and the controller wiring (_note_recalib → the
 Everything here is offline: no adb, no OCR engine needed beyond what synthetic
 black frames trivially exercise. (Round 7 removed the battle-pass and oddities
 surfaces; round 8 removed the shop_freebie surface with the shop itself — the only
-surviving tripwire is the brawler grid. The per_day path is still exercised with a
-synthetic day-based surface, since recalib.record is surface-agnostic.)
+surviving tripwire is the brawler grid.)
 """
 
 from __future__ import annotations

@@ -24,7 +24,7 @@ import {
 import { queryKeys } from "../api/queries";
 import { screenshotUrl } from "../api/screens";
 import { getStatsToday } from "../api/stats";
-import type { InstancePayload, InstanceState } from "../api/types";
+import type { InstancePayload } from "../api/types";
 import { useInstances } from "../api/useInstances";
 import { Button } from "../components/ui/Button";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
@@ -34,19 +34,13 @@ import { StateChip } from "../components/ui/StateChip";
 import { RecentList } from "../home/RecentList";
 import { TodayKpis } from "../home/TodayKpis";
 import { plural, signed } from "../lib/format";
+import { STOPPABLE_STATES } from "../lib/states";
 import { duration } from "../lib/time";
 import { failureMessage, toast } from "../lib/toast";
 import { FarmPlan } from "./FarmPlan";
 import { Feed } from "./Feed";
 import { LiveScreen } from "./LiveScreen";
 import { Schedule } from "./Schedule";
-
-/** Stop, Restart and Retry only mean something in some states (brief section 9). */
-const NOT_RUNNING: ReadonlySet<InstanceState> = new Set<InstanceState>([
-  "stopped",
-  "scheduled_break",
-  "offline",
-]);
 
 /** A region of the page: a hairline under it, and on a phone its place in the one column. */
 const REGION = "border-b border-line";
@@ -72,7 +66,7 @@ export function sessionLine(instances: InstancePayload[]): string {
 function Header({ inst, onDone }: { inst: InstancePayload; onDone: () => void }) {
   const client = useQueryClient();
   const [confirmRestart, setConfirmRestart] = useState(false);
-  const stoppable = !NOT_RUNNING.has(inst.state);
+  const stoppable = STOPPABLE_STATES.has(inst.state);
 
   /** Stopping, starting and restarting all write the schedule's override, and nothing on
    * that route arrives over the event stream. The panel below asks again once the request
