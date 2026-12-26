@@ -330,6 +330,17 @@ def test_stop_now_only_while_pending(sup, world, tmp_path) -> None:
     assert world.kills == [4242]
 
 
+def test_a_refused_stop_now_leaves_the_stop_pending(sup, world, tmp_path, monkeypatch) -> None:
+    world.alive.add(4242)
+    _heartbeat(tmp_path, "Pie64", 4242, world.now)
+    sup.stop("Pie64")
+    monkeypatch.setattr(sup, "_kill", lambda pid, log: False)
+    assert sup.stop_now("Pie64") is False
+    monkeypatch.undo()
+    assert sup.stop_now("Pie64") is True  # still pending, so asking again works
+    assert world.kills == [4242]
+
+
 def test_restart_stops_then_relaunches(sup, world, tmp_path) -> None:
     world.alive.add(4242)
     _heartbeat(tmp_path, "Pie64", 4242, world.now)

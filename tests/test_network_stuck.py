@@ -136,3 +136,52 @@ def test_counter_survives_flicker_without_phase_change(monkeypatch):
     for _ in range(3):
         c.phase_returning(screen=None, state=State.RESULTS)
     assert c.recovered == ["results_stuck"]
+
+
+# --- a menu that ignores PLAY ---------------------------------------------------------
+
+
+def _queuing(monkeypatch):
+    c = _ctrl(monkeypatch)
+    c.matchmaking_seen = False
+    c._queue_stalls = 0
+    c.taps = []
+    c.stops = []
+    monkeypatch.setattr(Controller, "tap", lambda self, pt, kind: self.taps.append(kind))
+    monkeypatch.setattr(Controller, "stop", lambda self, reason: self.stops.append(reason))
+    monkeypatch.setattr(controller_mod.states, "is_team_invite", lambda screen: False)
+    c.set_phase("queuing")
+    return c
+
+
+def _menu_tick(c):
+    c.phase_started -= controller_mod.QUEUE_REPRESS + 1  # that long since the last press
+    c.phase_queuing(screen=None, state=State.MENU)
+
+
+def test_a_menu_that_ignores_play_recovers_instead_of_pressing_forever(monkeypatch):
+    """Each re-press restarts the phase clock, so the timeout alone never fired: one
+    session pressed PLAY 958 times in 2 h 19 min."""
+    c = _queuing(monkeypatch)
+    for _ in range(controller_mod.QUEUE_MAX_REPRESS):
+        _menu_tick(c)
+    assert c.taps == ["play_repress"] * controller_mod.QUEUE_MAX_REPRESS
+    assert c.recovered == []
+    _menu_tick(c)
+    assert c.recovered == ["queue_timeout"]
+    assert len(c.taps) == controller_mod.QUEUE_MAX_REPRESS
+
+
+def test_relaunching_a_dead_menu_is_bounded_and_a_match_clears_it(monkeypatch):
+    """The menu resets recovery_attempts, so the stalls carry their own bound."""
+    c = _queuing(monkeypatch)
+    for _ in range(controller_mod.MAX_RECOVERY):
+        c._queue_stalled()
+    assert c.stops == []
+    c._queue_stalled()
+    assert c.stops == ["too_many_recoveries:queue_timeout"]
+    assert len(c.recovered) == controller_mod.MAX_RECOVERY
+
+    c._gas = type("Gas", (), {"reset": lambda self: None})()
+    c._enter_match()
+    assert c._queue_stalls == 0

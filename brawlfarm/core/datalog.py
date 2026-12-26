@@ -142,8 +142,8 @@ class DataLog:
                 bt = e.get("battleTime")
                 if not bt or bt in self._seen_battles:
                     continue
-                ev = e.get("event", {})
-                b = e.get("battle", {})
+                ev = e.get("event") or {}  # null for a map-maker game
+                b = e.get("battle") or {}
                 w.writerow(
                     {
                         "battleTime": bt,
