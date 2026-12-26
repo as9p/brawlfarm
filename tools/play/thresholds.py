@@ -12,8 +12,8 @@ nearly every real box is dropped. So the exporter can instead be asked for best 
 that are only watched (pick_best_f1). rule_for is the one place that decides, and it never hands
 best F1 to a tap anchor, which stays on MIN_PRECISION whatever was asked for.
 
-This module is imported by train.py and export.py, which run in their own isolated environment
-with rfdetr and torch in it and no brawlfarm. It therefore imports numpy and the standard
+export.py imports this module in its own isolated environment, with rfdetr and torch in it and
+no brawlfarm. It therefore imports numpy and the standard
 library only, pulls cv2 in inside preprocess where a resize is unavoidable, and pulls the
 standard-library-only tools.play.classes in inside target_for.
 """

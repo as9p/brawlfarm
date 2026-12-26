@@ -2,8 +2,7 @@
 
 ``read(frame, boxes)`` looks at one 1600 x 900 BGR frame and returns a ``Reading``. A field it
 cannot read is None, never a guess. CPU only, numpy and OpenCV only, no device, no network, no
-file access. It sends no input and changes no play. docs/superpowers plan 2026-11-05, "Reader
-design".
+file access. It sends no input and changes no play.
 
 Every pixel constant here was measured on capture-20261104c (scratch work, no frames in the
 repository) and sits in this file on purpose: it is a reader of the HUD, not a tap calibration.

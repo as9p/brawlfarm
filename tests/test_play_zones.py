@@ -34,12 +34,6 @@ def test_extra_rectangles_are_frame_pixels_and_clipped():
     assert mask[20, 1599]
 
 
-def test_in_zone_clamps_coordinates():
-    mask = zones.zone_mask()
-    assert zones.in_zone(mask, -5, -5)
-    assert not zones.in_zone(mask, 800.7, 450.2)
-
-
 def test_drop_in_zones_uses_the_area_share():
     mask = zones.zone_mask()
     on_button = {"class": "self", "x": 1200, "y": 630, "w": 50, "h": 50, "score": 0.9}

@@ -1,7 +1,8 @@
 """Play mode: the opt-in in-match brain.
 
-Nothing in this file imports PyAV or onnxruntime. The core loop and the API import this
-package to ask ``available()`` and must keep working when the play extra is absent.
+Nothing in this file imports PyAV or onnxruntime. The API imports this package to
+ask ``available()`` and the core imports its reader and session, so both must keep working when
+the play extra is absent.
 """
 
 from __future__ import annotations

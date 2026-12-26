@@ -58,14 +58,6 @@ def zone_mask(pad: Sequence[int] = (0, 0, 0, 0), extra: Sequence[Rect] = ()) -> 
     return canvas.astype(bool)
 
 
-def in_zone(mask: np.ndarray, x: float, y: float) -> bool:
-    """Whether a point is inside a zone; a point off the frame is read at the nearest edge."""
-    height, width = mask.shape
-    col = min(max(int(x), 0), width - 1)
-    row = min(max(int(y), 0), height - 1)
-    return bool(mask[row, col])
-
-
 def inside_fraction(mask: np.ndarray, box: dict) -> float:
     """The share of a box's on-frame area that lies inside a zone, 0.0 for a box off the frame."""
     height, width = mask.shape

@@ -151,7 +151,7 @@ class Stream:
             try:
                 cand.settimeout(2.0)
                 peek = cand.recv(1, socket.MSG_PEEK)
-            except (OSError, socket.timeout):
+            except OSError:
                 peek = b""
             if peek:
                 cand.settimeout(None)

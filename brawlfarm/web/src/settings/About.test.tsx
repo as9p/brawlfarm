@@ -95,15 +95,15 @@ describe("Settings > About", () => {
     expect(await screen.findByText("brawlfarm 1.0.0")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "GitHub" })).toHaveAttribute(
       "href",
-      "https://github.com/as9pa/brawlfarm",
+      "https://github.com/as9p/brawlfarm",
     );
     expect(screen.getByRole("link", { name: "Setup guide" })).toHaveAttribute(
       "href",
-      "https://github.com/as9pa/brawlfarm#requirements",
+      "https://github.com/as9p/brawlfarm#requirements",
     );
     expect(screen.getByRole("link", { name: "Safety rails" })).toHaveAttribute(
       "href",
-      "https://github.com/as9pa/brawlfarm#safety-rails",
+      "https://github.com/as9p/brawlfarm#safety-rails",
     );
     expect(
       screen.getByText(

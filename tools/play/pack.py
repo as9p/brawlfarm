@@ -168,7 +168,7 @@ def _source_of(rel: object) -> str | None:
     parts = PurePosixPath(rel).parts
     if len(parts) != 3 or parts[0] != "frames" or not parts[2].endswith(".jpg"):
         return None
-    if parts[2] in {".", ".."} or "\\" in rel:
+    if "\\" in rel:
         return None
     try:
         return dataset.check_source(parts[1])

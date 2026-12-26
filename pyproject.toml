@@ -30,10 +30,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/as9pa/brawlfarm"
-Repository = "https://github.com/as9pa/brawlfarm"
-Issues = "https://github.com/as9pa/brawlfarm/issues"
-Changelog = "https://github.com/as9pa/brawlfarm/releases"
+Homepage = "https://github.com/as9p/brawlfarm"
+Repository = "https://github.com/as9p/brawlfarm"
+Issues = "https://github.com/as9p/brawlfarm/issues"
+Changelog = "https://github.com/as9p/brawlfarm/releases"
 
 [project.scripts]
 brawlfarm = "brawlfarm.__main__:main"

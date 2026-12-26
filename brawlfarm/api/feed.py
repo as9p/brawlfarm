@@ -175,13 +175,6 @@ def read_session(path: Path, *, kind: str = "all", limit: int = 100) -> list[dic
     return records[-limit:]
 
 
-def read_feed(inst_dir: Path, kind: str = "all", limit: int = 100) -> list[dict]:
-    """The newest session's feed records. Only the newest file is read: the screen shows
-    "this session", and older files are for the stats page."""
-    path = latest_session(Path(inst_dir))
-    return [] if path is None else read_session(path, kind=kind, limit=limit)
-
-
 def _feed_payload(inst_dir: Path, kind: str, limit: int) -> dict:
     """Name and records resolved from one lookup, so a session roll between them cannot
     label one file's records with another file's name. Blocking; call it in a thread."""

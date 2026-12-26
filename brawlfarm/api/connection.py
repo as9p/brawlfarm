@@ -32,7 +32,6 @@ log = logging.getLogger("brawlfarm.api")
 router = APIRouter()
 
 TTL_S = 300.0  # five minutes, the same budget roster.py spends
-STATUSES = ("ok", "no_token", "no_tag", "rejected", "unreachable")
 REJECTING_STATUSES = frozenset({401, 403})
 
 

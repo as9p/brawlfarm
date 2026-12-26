@@ -31,11 +31,15 @@ The wizard's Display step checks this for you: it asks each instance for its rea
 Clone the repository and run it from the checkout:
 
 ```
-git clone https://github.com/as9pa/brawlfarm.git
+git clone https://github.com/as9p/brawlfarm.git
 cd brawlfarm
 uv sync
+pnpm --dir brawlfarm/web install
+pnpm --dir brawlfarm/web build
 uv run brawlfarm
 ```
+
+The two `pnpm` lines build the panel; they need Node 22 and pnpm. A PyPI install has the panel in it.
 
 ### From PyPI
 
@@ -57,7 +61,7 @@ uv run brawlfarm --once          # one supervisor tick, print the instances, exi
 uv run brawlfarm --home <path>   # use a different data directory for this run
 ```
 
-The panel binds 127.0.0.1 only and has no login, so anything that can reach it can drive your instances. Do not port-forward it and do not put it behind a reverse proxy.
+The panel binds 127.0.0.1 only and has no login, so anything that can reach it can drive your instances. Do not port-forward it or put it behind a public reverse proxy. To reach it from your own devices use `tailscale serve` (see [install.md](install.md)), never `tailscale funnel`.
 
 If you would rather have a window than a browser tab, `uv sync --group desktop` in a checkout (or `uv tool install "brawlfarm[desktop]"` from PyPI) installs the optional desktop extras and `uv run brawlfarm --window` then opens the panel in its own window with a tray icon. Closing the window only hides it: the tray icon brings it back, and Quit there stops the run the way Ctrl+C does. Without the extras brawlfarm says so and opens the browser instead.
 
@@ -127,7 +131,7 @@ In every one of these cases the rest of the page still shows everything brawlfar
 Everything brawlfarm writes lives under one data home, `%LOCALAPPDATA%\brawlfarm`. Set `BRAWLFARM_HOME` to point it somewhere else, or pass `--home` for one run.
 
 - `config.toml`, the whole configuration, which the panel and the wizard both edit.
-- `instances/<name>/` for each instance: `status.json` (what the supervisor reads to find a running worker, including its PID), `games.csv` (one row per finished match), `session-*.jsonl` (the narration behind the activity feed, one file per session) and `farmplan.json` (the roster, the queue and the current brawler).
+- `instances/<name>/` for each instance: `status.json` (what the supervisor reads to find a running worker, including its PID), `games.csv` (one row per finished match), `session-*.jsonl` (the narration behind the activity feed, one file per session) and `farmplan.json` (the farm plan: mode, order, trophy goal and quest option).
 - `cache/brawlers/`, the brawler portraits, each fetched once from the Brawlify CDN and kept.
 - `logs/`, the supervisor's own log.
 
@@ -150,7 +154,7 @@ Closing brawlfarm itself does not stop the workers. The next start reattaches to
 | The card is red and nothing happens | Offline | The instance is not answering on its adb port. Start the BlueStacks instance, check Settings, Advanced, Android Debug Bridge is still on, then press Retry now on the card. |
 | The worker starts and quits at once | "Wrong resolution: 1280 x 720, need 1600 x 900" in the feed | Set that instance to 1600 x 900 at 240 DPI in BlueStacks, Settings, Display, restart the instance and start it again. |
 | It queued into the wrong game mode | "Wrong mode detected", or "Wrong mode detected, switched back" | Nothing, if it says it switched back. If it keeps happening, the mode banner has moved and the instance needs recalibrating. |
-| Queuing times out over and over after a game update | "Recalibration needed: <surface>" | A game update moved something brawlfarm matches against. There is no recalibration page yet; it is phase 8. Until then, stop the instance and follow the repository for an updated set of templates. |
+| Queuing times out over and over after a game update | "Recalibration needed: <surface>" | A game update moved something brawlfarm matches against. Stop the instance, open Calibration to see which anchor no longer matches and override it (see [calibration.md](calibration.md)), or update brawlfarm. |
 | The Stats page has no per-game numbers | "The Brawl Stars API rejected the token. Check the token, and the IP address it was created for, in Settings, Connection." | Your public IP has probably changed. Create a new key at developer.brawlstars.com for your current IP and paste it into Settings, Connection. |
 | The instance stopped after an emulator restart | "Emulator restart failed; stopped until you start it again" | BlueStacks did not close or did not boot in time. Check the instance opens by hand and `emulator_path` is right, then press Start. See [Emulator restarts](install.md#emulator-restarts). |
 | A match crashed | "Crash: <error>" in the feed | The worker recovers by itself and says so in the feed. A crash that repeats is worth reporting with the session file from `instances/<name>/`. |

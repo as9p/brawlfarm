@@ -44,5 +44,3 @@ Old cache folders stay on disk. Each is keyed by version, and nothing reads the 
 - Tile codes the tiles table does not describe count as open ground. Each map lists its own in `unknown_codes`.
 - Row 0 is assumed to be the top of the screen. Nothing has checked it yet.
 - The gas constants in `brawlfarm/play/maps.py` (`GAS_START_S`, `GAS_END_S`, `GAS_FINAL_HALF` and `BUSH_GAS_MARGIN_TILES`) are unmeasured placeholders. A later pull request measures them from recorded matches and replaces them.
-
-The design and the open questions are in the spec, [docs/superpowers/specs/2026-09-23-play-maps-kit.md](superpowers/specs/2026-09-23-play-maps-kit.md).

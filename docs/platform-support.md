@@ -1,6 +1,6 @@
 # Platform support
 
-brawlfarm supports only Windows 11 with BlueStacks 5 today. That is down to concrete code paths, not policy. A port to another emulator or operating system would have to replace:
+brawlfarm supports only Windows 11, with BlueStacks 5 or MuMu Player 12. That is down to concrete code paths, not policy. A port to another emulator or operating system would have to replace:
 
 - Instance discovery: `brawlfarm.setup.discover` reads the instances and their adb ports from `%PROGRAMDATA%\BlueStacks_nxt\bluestacks.conf`.
 - The adb binary: `brawlfarm.core.adb` wraps BlueStacks' bundled `HD-Adb.exe`, whose default path is in `brawlfarm.settings` and `brawlfarm.core.config`.
