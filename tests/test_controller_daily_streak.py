@@ -143,6 +143,9 @@ def _modals(monkeypatch, c, frames):
     """Feed the guard a sequence of frames, each 'streak', 'invite' or 'none'.
     The handlers are stubbed to record their runs."""
     kind = {"now": None}
+    # The all-black SCREEN passes the rate dialog's flat-band gate, so without this stub every
+    # frame here pays for a real OCR pass.
+    monkeypatch.setattr(controller_mod.states, "is_rate_dialog", lambda s: False)
     monkeypatch.setattr(controller_mod.states, "is_daily_streak", lambda s: kind["now"] == "streak")
     monkeypatch.setattr(controller_mod.states, "is_team_invite", lambda s: kind["now"] == "invite")
     monkeypatch.setattr(

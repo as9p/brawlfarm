@@ -1,4 +1,4 @@
-"""Scheduler verification (P2): invariants over thousands of simulated account-days,
+"""Scheduler verification (P2): invariants over 1,200 simulated account-days,
 distribution sanity, anti-self-similarity, determinism, the round-6 per-account phase
 stagger — plus compressed-time multi-day tick sweeps (parametrized start times, pinned
 salt — fully deterministic) against a tmp data root.
@@ -39,8 +39,9 @@ def _registered():
     config.set_instances(INSTANCES)
 
 
-# ~10,000 account-days: 3 accounts x ~3,334 play-days each.
-SIM_DAYS = 3334
+# 1,200 account-days: 3 accounts x 400 play-days each. The salt is pinned, so more days only
+# cost time: 10,000 of them were a third of the suite and never disagreed with these.
+SIM_DAYS = 400
 START = datetime(2026, 6, 10, 0, 0, 0)
 
 BREAK_LO, BREAK_HI = 45, 125  # break clip [45, 125] min (r8 widened the tail 110->125)
@@ -584,9 +585,8 @@ def _expected_state(plan: dict, now: datetime) -> str:
 # r9 (suite speedup): a 2-day sweep crosses at least one midnight boundary for
 # every start time, which is all the seam/roll/immutability invariants need
 # (the dedicated test_seam_* tests below pin the midnight math exhaustively, and
-# the determinism crash-redraw fires on the day-after-start mid-afternoon). Two
-# days @ 5-min steps is ~half the old 6-day cost — the dominant chunk of the
-# whole suite — with the SAME coverage.
+# the determinism crash-redraw fires on the day-after-start mid-afternoon). A
+# 15-min step still lands inside every session and break (30 min at the shortest).
 @pytest.mark.parametrize(
     ("start", "days"),
     [
@@ -617,7 +617,7 @@ def test_tick_sweep_multi_day(tmp_path, monkeypatch, start, days):
 
     deletion_done = False
     end = start + timedelta(days=days)
-    step = timedelta(minutes=5)
+    step = timedelta(minutes=15)
     # Crash-redraw probe: the day AFTER start, mid-afternoon — always inside the
     # 2-day window for every parametrized start (was a fixed day-3 date back when
     # the sweep ran 6 days).

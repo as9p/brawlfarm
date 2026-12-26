@@ -5,8 +5,26 @@ on:
     branches: [main]
   pull_request:
 
+# A new push to a pull request makes the run of the commit before it worthless.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv sync --group dev
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run python tools/scrub_check.py
+      - run: uv run pytest -q --durations=10
+
+  web:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,18 +37,12 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
         working-directory: brawlfarm/web
-      - run: pnpm typecheck
-        working-directory: brawlfarm/web
       - run: pnpm test
         working-directory: brawlfarm/web
+      # `pnpm build` runs the typecheck first.
       - run: pnpm build
         working-directory: brawlfarm/web
-      - run: uv sync --group dev
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run python tools/scrub_check.py
-      - run: uv run pytest -q
       - run: uv build --wheel
       - name: the wheel carries the built panel
         run: |
-          uv run python -c "import glob, zipfile; names = zipfile.ZipFile(sorted(glob.glob('dist/*.whl'))[-1]).namelist(); assert 'brawlfarm/web/dist/index.html' in names, 'dist/index.html missing from the wheel'; assert not any(n.startswith('brawlfarm/web/src/') for n in names), 'the wheel carries web sources'; print('wheel ok')"
+          uv run --no-project python -c "import glob, zipfile; names = zipfile.ZipFile(sorted(glob.glob('dist/*.whl'))[-1]).namelist(); assert 'brawlfarm/web/dist/index.html' in names, 'dist/index.html missing from the wheel'; assert not any(n.startswith('brawlfarm/web/src/') for n in names), 'the wheel carries web sources'; print('wheel ok')"
