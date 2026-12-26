@@ -69,14 +69,14 @@ PLACEHOLDER_HTML = """<!doctype html>
     <title>brawlfarm</title>
   </head>
   <body>
-    <p>brawlfarm is running. The panel arrives in phase 4. API docs at /docs.</p>
+    <p>brawlfarm is running. The panel is not built: run <code>pnpm --dir brawlfarm/web install</code> and <code>pnpm --dir brawlfarm/web build</code>. API docs at /docs.</p>
   </body>
 </html>
 """
 
 
 def dist_dir() -> Path:
-    """Where the built web UI lands (phase 4 builds it, CI packages it into the wheel).
+    """Where the built web UI lands (`pnpm build` writes it, CI packages it into the wheel).
     A function rather than a constant so tests can point it somewhere else."""
     return Path(brawlfarm.__file__).resolve().parent / "web" / "dist"
 
@@ -105,9 +105,8 @@ def create_app(sup: Supervisor, home: Path) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         """Startup: attach the bus to this loop, mirror the brawlfarm logger onto it,
         publish every supervisor state change, collect alerts from the tailer and from the
-        supervisor itself, start the feed tailer, run one tick so the first
-        GET /api/instances already has views, and start the icon prewarm without
-        awaiting it. Shutdown: stop the tailer and detach the log
+        supervisor itself, start the feed tailer, and run one tick so the first
+        GET /api/instances already has views. Shutdown: stop the tailer and detach the log
         handler so a second app in the same process (the test suite makes many) does not
         publish into a dead bus."""
         bus = EventBus()
@@ -132,16 +131,6 @@ def create_app(sup: Supervisor, home: Path) -> FastAPI:
                 await asyncio.to_thread(app.state.sup.tick)
             except Exception:  # a failed startup tick must not stop the app from serving
                 log.exception("startup tick failed")
-            # One pass over the cached rosters, started and not awaited: start-up must
-            # never block on the CDN, and a cold cache simply has nothing to warm.
-            asyncio.create_task(
-                asyncio.to_thread(
-                    brawlers.prewarm,
-                    app.state.home,
-                    app.state.sup.settings.connection.brawl_api_token,
-                    app.state.roster.cached_names(),
-                )
-            )
             yield
         finally:
             tailing.cancel()
@@ -219,7 +208,7 @@ def create_app(sup: Supervisor, home: Path) -> FastAPI:
 
         @app.get("/", response_class=HTMLResponse)
         async def index() -> HTMLResponse:
-            """Placeholder until phase 4 builds the UI into brawlfarm/web/dist."""
+            """What a checkout without a built brawlfarm/web/dist serves."""
             return HTMLResponse(PLACEHOLDER_HTML)
 
     return app

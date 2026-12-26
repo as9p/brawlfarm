@@ -74,8 +74,8 @@ class ApiClient:
         tag_enc = tag.replace("#", "%23")
         return self._get(f"/players/{tag_enc}")
 
-    def get_battlelog(self, tag: str | None = None) -> list[dict]:
-        tag = tag or config.PLAYER_TAG
+    def get_battlelog(self) -> list[dict]:
+        tag = config.PLAYER_TAG
         if not tag:  # see get_player
             return []
         tag_enc = tag.replace("#", "%23")

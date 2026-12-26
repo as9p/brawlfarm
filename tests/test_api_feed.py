@@ -14,7 +14,13 @@ import pytest
 from brawlfarm import settings as S
 from brawlfarm.api import feed
 from brawlfarm.api.events import EventBus
-from brawlfarm.api.feed import FeedTailer, classify, latest_session, read_feed, scan_lines
+from brawlfarm.api.feed import (
+    FeedTailer,
+    _feed_payload,
+    classify,
+    latest_session,
+    scan_lines,
+)
 from tests.apihelpers import build_settings, make_client
 
 
@@ -118,7 +124,12 @@ def test_classify_sorts_every_kind_into_a_chip() -> None:
     assert classify("gas_edges") is None
 
 
-def test_read_feed_reads_the_newest_session_newest_last(tmp_path: Path) -> None:
+def _polled(inst_dir: Path, kind: str = "all", limit: int = 100) -> list[dict]:
+    """What GET /api/instances/{name}/feed answers."""
+    return _feed_payload(inst_dir, kind, limit)["records"]
+
+
+def test_the_feed_reads_the_newest_session_newest_last(tmp_path: Path) -> None:
     old = tmp_path / "session-20260910-100000.jsonl"
     new = tmp_path / "session-20260910-120000.jsonl"
     _append(old, "start", max_minutes=90)
@@ -129,7 +140,7 @@ def test_read_feed_reads_the_newest_session_newest_last(tmp_path: Path) -> None:
     _append(new, "crash", err="adb gone")
     _append(new, "phase", to="queuing", frm="menu", games=0)
     assert latest_session(tmp_path) == new
-    records = read_feed(tmp_path)
+    records = _polled(tmp_path)
     assert [r["event"] for r in records] == ["start", "crash", "phase"]
     assert records[-1] == {
         "ts": "2026-09-10T18:00:00",
@@ -140,13 +151,13 @@ def test_read_feed_reads_the_newest_session_newest_last(tmp_path: Path) -> None:
     }
     # The dropped tap and the torn line still consume their own line numbers.
     assert [r["seq"] for r in records] == [1, 4, 5]
-    assert [r["event"] for r in read_feed(tmp_path, "errors")] == ["crash"]
-    assert [r["event"] for r in read_feed(tmp_path, "matches", limit=1)] == ["phase"]
+    assert [r["event"] for r in _polled(tmp_path, "errors")] == ["crash"]
+    assert [r["event"] for r in _polled(tmp_path, "matches", limit=1)] == ["phase"]
 
 
-def test_read_feed_is_empty_without_a_session(tmp_path: Path) -> None:
+def test_the_feed_is_empty_without_a_session(tmp_path: Path) -> None:
     assert latest_session(tmp_path) is None
-    assert read_feed(tmp_path) == []
+    assert _polled(tmp_path) == []
 
 
 def test_scan_lines_stops_at_a_half_written_tail(tmp_path: Path) -> None:
@@ -290,7 +301,7 @@ async def test_get_and_the_stream_agree_on_a_line_number(tmp_path: Path) -> None
     assert streamed["session"] == "session-20260911-100000.jsonl"
     assert streamed["record"]["seq"] == 3
 
-    polled = read_feed(inst_dir)
+    polled = _polled(inst_dir)
     assert [(r["event"], r["seq"]) for r in polled] == [("start", 1), ("crash", 3)]
     assert polled[-1] == streamed["record"]
 
@@ -324,7 +335,7 @@ async def test_a_line_written_during_the_first_look_is_not_renumbered(
     streamed = bus.recent()[-1].data["record"]
     assert streamed["event"] == "crash"
     assert streamed["seq"] == 4
-    assert read_feed(inst_dir)[-1] == streamed
+    assert _polled(inst_dir)[-1] == streamed
 
 
 @pytest.mark.asyncio
@@ -357,7 +368,7 @@ async def test_a_read_that_fails_on_the_first_look_replays_nothing(tmp_path: Pat
     record = bus.recent()[-1].data["record"]
     assert (record["event"], record["seq"]) == ("recover", 3)
     assert alerts.seen == [("alpha", "recover")]
-    assert read_feed(inst_dir)[-1] == record
+    assert _polled(inst_dir)[-1] == record
 
 
 @pytest.mark.asyncio
@@ -380,4 +391,4 @@ async def test_a_torn_tail_at_first_look_is_published_once_and_whole(tmp_path: P
     streamed = bus.recent()[-1].data["record"]
     assert (streamed["event"], streamed["seq"]) == ("crash", 2)
     assert streamed["fields"] == {"err": "adb gone"}
-    assert read_feed(inst_dir)[-1] == streamed
+    assert _polled(inst_dir)[-1] == streamed

@@ -9,7 +9,7 @@ instance of a class in one frame.
 
 ## What this kit is not
 
-No model ships with this pull request. Running every step below leaves you with a folder of
+No model ships with brawlfarm yet. Running every step below leaves you with a folder of
 data and, if you go all the way to training, a `play.onnx` file on your own disk. The first
 model the project ships arrives later, in its own calibration pull request, together with the
 training set hash, the score report, and the held-out numbers.
@@ -78,7 +78,7 @@ uv run python tools/play/ingest_youtube.py urls.txt
 `--root` picks the dataset root and `--keep-going` carries on after a failed download instead
 of stopping the whole list. The video list is your own choice: pick mobile gameplay with a
 clean, uncovered HUD, because anything covering the joystick, the cards or the buttons is a bad
-example for the detector and for the HUD reader that comes later. The videos are downloaded
+example for the detector and for the HUD reader (`brawlfarm/play/reader.py`). The videos are downloaded
 into `videos/` and stay on your disk; two 27 minute videos gave 2677 kept frames from 877 MB of
 video, in about 8 minutes. Some creators bake black borders into their video; those are
 trimmed per source before frames are cut, and the trim is recorded in `index.jsonl` so it can

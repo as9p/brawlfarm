@@ -4,7 +4,7 @@
 ``RuleCalls``, one call per rule. A call is a suggested label and a short reason code, or None
 when an input is missing, never a guess. Pure: no device, no file, no network, no OpenCV, and
 nothing here can send input. The calls land in the shadow rows and change no play. Rules 2, 3 and
-5 of docs/superpowers/research/comp-study-showdown.md.
+5 of the Showdown comp study (not in the repository).
 
 What the detector can do sets the shape of this file. Enemy boxes are about 60% precise with 54%
 recall, so one box is a candidate, not an enemy, and a frame with no box is not a clear frame.

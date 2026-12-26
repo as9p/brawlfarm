@@ -1,7 +1,7 @@
 """Quest lines in, a farm brawler name out. Pure, and deliberately so.
 
 ``group_cards`` turns one OCR pass over the quests screen into card strings, ``parse``
-turns those into quests, and ``resolve`` turns those plus the owned roster into one
+turns those into quests, and ``resolve_quest`` turns those plus the owned roster into one
 brawler name. Nothing here touches adb or a screen; group_cards reads the quest-grid
 geometry out of config.py and nothing else, so all three are tested against hand-typed
 lines and hand-typed centres.
@@ -21,7 +21,7 @@ them clears it. Every name is kept, in screen order, as ``candidates``; ``target
 first of them, so callers written when a quest named one brawler still read.
 
 The class-to-brawler table is deferred until the captures exist (phase 9 spec, feature 2),
-so ``resolve`` answers None for a class quest rather than naming a brawler the account may
+so ``resolve_quest`` answers None for a class quest rather than naming a brawler the account may
 not own. Mode quests answer None too: the bot only plays Trio Showdown. None is always the
 safe answer, because the caller falls back to the farm plan or the lowest-trophy pick.
 """
@@ -290,8 +290,7 @@ def resolve_quest(
 
     The roster's own spelling comes back, never the quest's, so the name that leaves here
     is one ``brawlers.select_brawler_by_name_checked`` can verify on the detail screen.
-    The quest comes back with it because the feed line names the quest that was cleared;
-    :func:`resolve` is the same answer without it.
+    The quest comes back with it because the feed line names the quest that was cleared.
     """
     by_norm = {norm_name(name): name for name in owned}
     wanted = norm_name(prefer)
@@ -308,15 +307,3 @@ def resolve_quest(
         # min is stable, so equal trophies keep the screen's order.
         return by_norm[min(owned_names, key=lambda name: trophies.get(name, 0))], quest
     return None
-
-
-def resolve(
-    quests: Sequence[Quest],
-    owned: Sequence[str],
-    trophies: Mapping[str, int] | None = None,
-    prefer: str | None = None,
-) -> str | None:
-    """The owned brawler that clears the first quest it can, or None: :func:`resolve_quest`
-    without the quest it cleared."""
-    found = resolve_quest(quests, owned, trophies=trophies, prefer=prefer)
-    return None if found is None else found[0]

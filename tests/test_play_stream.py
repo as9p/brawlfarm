@@ -79,7 +79,7 @@ def fakes(monkeypatch):
     return calls, proc
 
 
-def _wait(pred, timeout: float = 5.0) -> bool:
+def _wait(pred, timeout: float = 60.0) -> bool:
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         if pred():

@@ -42,7 +42,6 @@ REFRESH_S = 3600.0  # at most one catalog refresh an hour
 BRAWLER_NAME_RE = re.compile(r"^[A-Za-z0-9 .'&_-]{1,32}$")
 FETCH_TIMEOUT_S = 10.0
 MAX_ICON_BYTES = 512 * 1024
-PREWARM_SLEEP_S = 0.1
 # setup/checks.py has its own copy of this signature for its own screenshot check; core
 # must not import brawlfarm.setup, so the eight bytes are spelled out again rather than
 # inverting the layering for them.

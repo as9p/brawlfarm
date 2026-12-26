@@ -290,9 +290,9 @@ class Controller:
         except ApiError as e:
             self.dl.event("api_error", where="player", err=str(e))
 
-    def maybe_log_battlelog(self, force: bool = False) -> None:
+    def maybe_log_battlelog(self) -> None:
         now = time.monotonic()
-        if not force and now - self.last_battlelog_api < config.API_BATTLELOG_MIN_INTERVAL:
+        if now - self.last_battlelog_api < config.API_BATTLELOG_MIN_INTERVAL:
             return
         self.last_battlelog_api = now
         try:
@@ -859,9 +859,7 @@ class Controller:
         self.log(f"mode-selector navigate -> Trio selected: {ok}")
         return ok
 
-    def _note_recalib(
-        self, surface: str, suspicion: str | None, threshold: int, per_day: bool = False
-    ) -> None:
+    def _note_recalib(self, surface: str, suspicion: str | None, threshold: int) -> None:
         """Fold one surface observation into the season-rollover tripwire
         (ops-resilience.md §B): bump/reset the per-surface streak in
         data/<acct>/recalib.json and, at the threshold, emit the `recalibrate`
@@ -883,7 +881,6 @@ class Controller:
                 surface,
                 suspicion is not None,
                 threshold,
-                per_day=per_day,
             )
             if suspicion:
                 self.log(f"recalib tripwire [{surface}]: {suspicion} (streak {streak}/{threshold})")

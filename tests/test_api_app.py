@@ -98,7 +98,7 @@ def test_the_index_is_a_placeholder_until_the_ui_is_built(tmp_path: Path, monkey
         r = client.get("/")
         assert r.status_code == 200
         assert r.headers["content-type"].startswith("text/html")
-        assert "The panel arrives in phase 4" in r.text
+        assert "The panel is not built" in r.text
     finally:
         client.__exit__(None, None, None)
 

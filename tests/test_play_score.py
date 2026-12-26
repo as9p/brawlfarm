@@ -177,7 +177,7 @@ def test_the_exit_codes_are_pass_0_fail_1_inconclusive_2():
 
 def test_the_anchors_with_no_label_source_are_the_tap_anchors_with_no_template():
     assert score.UNVERIFIABLE == {"skull_star", "team_up_panel", "event_tab"}
-    assert score.LABELLED == set(LABELLED)
+    assert coco.LABELLED_ANCHORS == set(LABELLED)
 
 
 def test_report_sums_the_verdicts_per_class():

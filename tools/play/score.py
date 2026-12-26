@@ -57,8 +57,6 @@ EXIT_CODES = {PASS: 0, FAIL: 1, INCONCLUSIVE: 2}
 # same number export.py certifies a threshold by.
 MIN_TRUTH = thresholds.MIN_TRUTH
 MIN_RECALL = 0.5
-# tap anchors a template labels: the only ones whose misses this report can count
-LABELLED: frozenset[str] = classes.TAP_ANCHORS & set(classes.TEMPLATE_CLASS.values())
 # tap anchors the templates cannot judge: a detection of one is reported, never counted
 UNVERIFIABLE: frozenset[str] = classes.TAP_ANCHORS - set(classes.TEMPLATE_CLASS.values())
 # what a match shows: measured on the labels of the test split, and never part of the verdict
@@ -108,7 +106,13 @@ def detect(sess, meta: dict, frame: np.ndarray) -> list[dict]:
     height, width = frame.shape[:2]
     names = [output.name for output in sess.get_outputs()]
     outputs = dict(
-        zip(names, sess.run(None, {meta["input"]["name"]: preprocessed(meta, frame)}), strict=True)
+        zip(
+            names,
+            sess.run(
+                None, {meta["input"]["name"]: thresholds.preprocess(frame, meta["input"]["size"])}
+            ),
+            strict=True,
+        )
     )
     found = thresholds.decode(
         outputs[meta["outputs"]["boxes"]], outputs[meta["outputs"]["logits"]], width, height
@@ -123,11 +127,6 @@ def detect(sess, meta: dict, frame: np.ndarray) -> list[dict]:
             continue
         kept.append({**box, "class": name})
     return kept
-
-
-def preprocessed(meta: dict, frame: np.ndarray) -> np.ndarray:
-    """The model's input tensor, at whatever size play.json says the export used."""
-    return thresholds.preprocess(frame, meta["input"]["size"])
 
 
 def template_truth(frame: np.ndarray, *, find=vision.find_with_score) -> dict[str, dict | None]:
@@ -216,7 +215,7 @@ def report(
     if not rows:
         unsure.append("no frame was scored, so nothing is proven")
     anchors = {}
-    for cls in sorted(LABELLED):
+    for cls in sorted(coco.LABELLED_ANCHORS):
         count = per_class.get(cls, {"tp": 0, "fp": 0, "fn": 0, "recall": 0.0})
         truth = count["tp"] + count["fn"]
         anchors[cls] = {

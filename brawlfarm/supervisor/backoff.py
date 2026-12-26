@@ -39,6 +39,3 @@ class OfflineBackoff:
 
     def clear(self, name: str) -> None:
         self._entries.pop(name, None)
-
-    def clear_all(self) -> None:
-        self._entries.clear()

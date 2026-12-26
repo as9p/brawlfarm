@@ -1,4 +1,4 @@
-"""GET /api/brawlers/{name}/icon.png, and the start-up prewarm behind it.
+"""GET /api/brawlers/{name}/icon.png.
 
 Twenty lines of HTTP around core/icons.py. The name is checked against BRAWLER_NAME_RE
 before anything touches the filesystem, and the cached path is built from the integer id
@@ -15,9 +15,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-import time
-from collections.abc import Callable, Iterable
-from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
@@ -32,8 +29,6 @@ NOT_FOUND = "no icon"
 # One lock per brawler id, filled lazily: the router holds nothing loop-bound until a
 # request actually asks for an id.
 _locks: dict[int, asyncio.Lock] = {}
-# The prewarm runs at most once per process, whatever restarts the lifespan.
-_prewarmed = False
 
 
 def _lock(brawler_id: int) -> asyncio.Lock:
@@ -68,38 +63,3 @@ async def get_brawler_icon(request: Request, name: str) -> Response:
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return Response(content=body, media_type="image/png", headers=headers)
-
-
-def prewarm(
-    home: Path,
-    token: str,
-    names: Iterable[str],
-    *,
-    sleep: Callable[[float], None] = time.sleep,
-) -> int:
-    """Fetch the icons for `names` that have no file on disk yet, and say how many landed.
-
-    Blocking, and started without being awaited, so start-up never waits on the CDN. It
-    runs at most once per process, is skipped entirely when the token is blank, resolves
-    the catalog once through resolve_id's own cache, sleeps between fetches and swallows
-    every failure: a cold CDN must never stop the panel from serving.
-    """
-    global _prewarmed
-    if _prewarmed:
-        return 0
-    _prewarmed = True
-    if not token.strip():
-        return 0
-    warmed = 0
-    for name in dict.fromkeys(names):
-        try:
-            brawler_id = icons.resolve_id(home, name, token)
-            if brawler_id is None or icons.icon_path(home, brawler_id).exists():
-                continue
-            if icons.ensure_icon(home, brawler_id) is not None:
-                warmed += 1
-        except Exception as exc:  # one bad name must not end the pass
-            log.warning("icon prewarm skipped one brawler (%s)", type(exc).__name__)
-            continue
-        sleep(icons.PREWARM_SLEEP_S)
-    return warmed

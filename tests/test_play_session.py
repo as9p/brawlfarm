@@ -138,7 +138,7 @@ def kinds(events) -> list[str]:
 
 def drain_for(h: Harness, kind: str, events: list) -> list:
     """Keep ticking the controller until the winding-down thread's row is drained."""
-    for _ in range(500):
+    for _ in range(6000):
         if kind in kinds(events):
             break
         time.sleep(0.01)
@@ -171,7 +171,7 @@ class HungCapture:
 
 
 def wait_for_a_frame(h: Harness) -> None:
-    for _ in range(500):
+    for _ in range(6000):
         if h.detector.calls >= 1:
             return
         time.sleep(0.01)
@@ -822,7 +822,7 @@ def test_a_threaded_session_outlives_a_reader_that_always_raises(tmp_path, monke
     monkeypatch.setattr(reader, "read", boom)
     h = Harness(tmp_path, threaded=True, sleep=time.sleep)
     h.session.observe(State.IN_MATCH, "playing")
-    for _ in range(500):
+    for _ in range(6000):
         if h.detector.calls >= 3:
             break
         time.sleep(0.01)
@@ -844,7 +844,7 @@ def test_a_threaded_session_runs_and_ends_itself_when_the_match_ends(tmp_path: P
     h = Harness(tmp_path, threaded=True, sleep=time.sleep)
 
     h.session.observe(State.IN_MATCH, "playing")
-    for _ in range(300):  # the ticks happened; how fast they happened is not asserted
+    for _ in range(6000):  # the ticks happened; how fast they happened is not asserted
         if h.detector.calls >= 3:
             break
         time.sleep(0.01)

@@ -30,10 +30,10 @@ const THEMES: readonly { value: Theme; label: string; subtitle: string }[] = [
 ];
 
 const LINKS: readonly { label: string; href: string }[] = [
-  { label: "GitHub", href: "https://github.com/as9pa/brawlfarm" },
+  { label: "GitHub", href: "https://github.com/as9p/brawlfarm" },
   // The README's own sections, until docs/setup.md arrives in phase 7.
-  { label: "Setup guide", href: "https://github.com/as9pa/brawlfarm#requirements" },
-  { label: "Safety rails", href: "https://github.com/as9pa/brawlfarm#safety-rails" },
+  { label: "Setup guide", href: "https://github.com/as9p/brawlfarm#requirements" },
+  { label: "Safety rails", href: "https://github.com/as9p/brawlfarm#safety-rails" },
 ];
 
 const ATTRIBUTION =

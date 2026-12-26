@@ -106,17 +106,13 @@ def shell_process(args: list[str]) -> subprocess.Popen:
     )
 
 
-def connect(serial: str | None = None) -> None:
-    """Connect adb to a BlueStacks instance (default: the configured one).
+def connect() -> None:
+    """Connect adb to a BlueStacks instance (the configured one).
 
     Safe to call repeatedly. Raises AdbError if the device never shows up
     (usually means BlueStacks isn't running, or ADB is off in its settings).
-
-    ``serial`` (r10) lets a multi-instance caller (the control panel's screenshot) target
-    another emulator WITHOUT mutating the config.ADB_* globals the worker's own
-    capture path reads — omitted, behavior is byte-identical to before.
     """
-    serial = serial or config.ADB_SERIAL
+    serial = config.ADB_SERIAL
     _run(["connect", serial])
 
     # Verify the device is actually listed and authorized.
@@ -125,8 +121,7 @@ def connect(serial: str | None = None) -> None:
         if line.startswith(serial):
             state = line.split("\t")[-1].strip() if "\t" in line else ""
             if state == "device":
-                if serial == config.ADB_SERIAL:
-                    reset_touch_profile()  # a restarted emulator may number its nodes anew
+                reset_touch_profile()  # a restarted emulator may number its nodes anew
                 return
             raise AdbError(f"Device {serial} is in state '{state}', not 'device'.")
     if config.EMULATOR == "mumu":
@@ -165,7 +160,7 @@ def _decode_raw_screencap(buf: bytes) -> np.ndarray | None:
     return cv2.cvtColor(arr, cv2.COLOR_RGBA2BGR)
 
 
-def screencap(serial: str | None = None) -> np.ndarray:
+def screencap() -> np.ndarray:
     """Capture the current screen as a BGR image (OpenCV format).
 
     Fast path (config.RAW_CAP, default on): `exec-out screencap` streams the RAW
@@ -177,11 +172,8 @@ def screencap(serial: str | None = None) -> np.ndarray:
 
     PNG path: `exec-out screencap -p` streams a PNG over stdout without the
     newline-translation corruption that the old `shell screencap` had on Windows.
-
-    ``serial`` (r10): explicit device override for multi-instance callers (/ss) —
-    omitted, the configured device is captured exactly as before.
     """
-    serial = serial or config.ADB_SERIAL
+    serial = config.ADB_SERIAL
     if config.RAW_CAP and not _raw_cap_unsupported:
         try:
             raw = _run(["-s", serial, "exec-out", "screencap"], binary=True)
@@ -383,9 +375,8 @@ def go_home() -> None:
     keyevent(3)
 
 
-def launch_app(package: str | None = None) -> None:
-    """Launch (or foreground) an app by package name."""
-    pkg = package or config.BS_PACKAGE
+def launch_app() -> None:
+    """Launch (or foreground) the game."""
     _run(
         [
             "-s",
@@ -393,7 +384,7 @@ def launch_app(package: str | None = None) -> None:
             "shell",
             "monkey",
             "-p",
-            pkg,
+            config.BS_PACKAGE,
             "-c",
             "android.intent.category.LAUNCHER",
             "1",
@@ -401,10 +392,9 @@ def launch_app(package: str | None = None) -> None:
     )
 
 
-def force_stop(package: str | None = None) -> None:
-    """Force-stop an app by package name (used to fully restart on freeze)."""
-    pkg = package or config.BS_PACKAGE
-    _run(["-s", config.ADB_SERIAL, "shell", "am", "force-stop", pkg])
+def force_stop() -> None:
+    """Force-stop the game (used to fully restart on freeze)."""
+    _run(["-s", config.ADB_SERIAL, "shell", "am", "force-stop", config.BS_PACKAGE])
 
 
 def current_package() -> str:

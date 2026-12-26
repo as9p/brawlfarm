@@ -447,21 +447,15 @@ def test_seam_redrives_via_state_snapshot(tmp_path, monkeypatch):
     monkeypatch.setenv("BRAWL_SCHED_DATA_ROOT", str(tmp_path))
     monkeypatch.delenv("BRAWL_SCHED_TEST_PLAN", raising=False)
     st: dict = {}
-    n1 = S._draw_account_day(
-        "salt", "Pie64", "#TAG", st, "2026-06-10", 0, datetime(2026, 6, 10, 0, 0)
-    )
+    n1 = S._draw_account_day("salt", "#TAG", st, "2026-06-10", 0, datetime(2026, 6, 10, 0, 0))
     assert st["last_session_end"] == n1["sessions"][-1]["end"]
-    n2 = S._draw_account_day(
-        "salt", "Pie64", "#TAG", st, "2026-06-11", 0, datetime(2026, 6, 11, 0, 0)
-    )
+    n2 = S._draw_account_day("salt", "#TAG", st, "2026-06-11", 0, datetime(2026, 6, 11, 0, 0))
     # the seam: day N+1's first start is a real break past day N's last end
     gap = _mins(n1["sessions"][-1]["end"], n2["sessions"][0]["start"])
     assert gap >= BREAK_LO - 1e-6, gap
     assert st["seam_prev"] == n1["sessions"][-1]["end"]  # snapshot kept yesterday
     # re-derive day N+1 from the (now-mutated) snapshot -> identical plan
-    replay = S._draw_account_day(
-        "salt", "Pie64", "#TAG", st, "2026-06-11", 0, datetime(2026, 6, 11, 12, 0)
-    )
+    replay = S._draw_account_day("salt", "#TAG", st, "2026-06-11", 0, datetime(2026, 6, 11, 12, 0))
     assert replay["sessions"] == n2["sessions"]
     assert replay["day_end"] == n2["day_end"]
 
@@ -632,8 +626,6 @@ def test_tick_sweep_multi_day(tmp_path, monkeypatch, start, days):
             if d["state"] == "run":
                 assert d["reason"] in ("session", "override_run")
                 assert d["max_minutes"] and d["max_minutes"] >= 1
-                # round 6: the games budget is gone — no max_games cap anymore
-                assert d["max_games"] is None
             else:
                 assert d["reason"] in ("gap", "override_stop")
             # plan immutability within its play-day
@@ -762,14 +754,14 @@ def test_default_on_then_last_set_semantics(tmp_path, monkeypatch):
 
     # mixed control file: Pie64 explicitly OFF, Nest32 key-less entry (a bump_nonce
     # leftover), Rook17 absent entirely
-    S._write_json(
+    S.atomic_write_json(
         tmp_path / "data" / "scheduler_control.json",
         {"accounts": {"Pie64": {"enabled": False, "nonce": 0}, "Nest32": {"nonce": 0}}},
     )
     assert S.tick(now) == 0
     d = _desired(tmp_path, "Pie64")
     assert d["state"] == "run" and d["reason"] == "disabled"  # explicit opt-out
-    assert d["max_minutes"] is None and d["max_games"] is None
+    assert d["max_minutes"] is None
     for n in ("Nest32", "Rook17"):
         sched = _plan(tmp_path, n)
         assert sched["sessions"] is not None, n  # a real play-day was drawn
@@ -791,7 +783,7 @@ def test_all_explicitly_off_is_legacy_for_everyone(tmp_path, monkeypatch):
     for n in names:
         d = _desired(tmp_path, n)
         assert d["state"] == "run" and d["reason"] == "disabled"
-        assert d["max_minutes"] is None and d["max_games"] is None
+        assert d["max_minutes"] is None
     # the all-off fast path never creates scheduler state
     assert not (tmp_path / "data" / "scheduler_state.json").exists()
 
@@ -821,10 +813,9 @@ def test_old_plan_file_tolerated_in_evaluate(tmp_path, monkeypatch):
     # evaluate() directly: no day_end -> no_plan (fail-open run)
     d = S.evaluate(now, old, 0, None, enabled=True)
     assert d["state"] == "run" and d["reason"] == "no_plan"
-    assert d["max_games"] is None
     # and a full tick with this stale file present still succeeds and overwrites it
     monkeypatch.setattr("os.urandom", lambda n: b"\x02" * n)
-    S._write_json(tmp_path / "data" / "Pie64" / "schedule.json", old)
+    S.atomic_write_json(tmp_path / "data" / "Pie64" / "schedule.json", old)
     S.set_enabled(list(S.config.INSTANCES), True)
     assert S.tick(now) == 0
     fresh = _plan(tmp_path, "Pie64")
@@ -873,9 +864,7 @@ def test_default_enabled_flag_wires_into_control_and_schedule_defaults() -> None
         sch.set_default_enabled(False)
         assert sch._ctl_enabled({}) is False
         assert sch._ctl_enabled({"enabled": True}) is True
-        assert sch.enabled_from(None) is False
         sch.set_default_enabled(True)
         assert sch._ctl_enabled({}) is True
-        assert sch.enabled_from(None) is True
     finally:
         sch.set_default_enabled(True)

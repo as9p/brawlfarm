@@ -26,12 +26,10 @@ def test_until_and_expiry() -> None:
     assert b.misses("a") == 1  # expiry does not forget the miss count
 
 
-def test_clear_is_per_instance_and_clear_all() -> None:
+def test_clear_is_per_instance() -> None:
     b = OfflineBackoff()
     b.record_miss("a", NOW)
     b.record_miss("b", NOW)
     b.clear("a")
     assert b.misses("a") == 0 and b.until("a", NOW) is None
     assert b.misses("b") == 1
-    b.clear_all()
-    assert b.misses("b") == 0

@@ -81,14 +81,8 @@ class EventBus:
             if queue.full():
                 # Drop this subscriber's oldest event rather than blocking the publisher:
                 # a stalled tab must never slow the supervisor down.
-                try:
-                    queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    pass
-            try:
-                queue.put_nowait(event)
-            except asyncio.QueueFull:
-                pass
+                queue.get_nowait()
+            queue.put_nowait(event)
 
     def subscribe(self, last_id: int | None = None) -> AsyncIterator[Event]:
         """History after `last_id` (if given), then live events. NOT an async generator on
@@ -176,8 +170,6 @@ async def event_stream(
                 continue
             try:
                 event = pending.result()
-            except StopAsyncIteration:
-                return
             finally:
                 pending = None
             yield format_sse(event)

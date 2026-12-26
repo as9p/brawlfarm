@@ -63,8 +63,6 @@ STEP_LABELS = {
     "daily_reward": "Daily reward claimed",
     "brawler": "Brawler selected",
 }
-STEP_ORDER = tuple(STEP_LABELS)
-
 _EVENT_TO_STEP = {
     "launch_game": ("launch", "ok"),
     "launch_game_error": ("launch", "error"),

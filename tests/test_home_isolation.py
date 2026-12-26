@@ -18,7 +18,6 @@ def test_set_home_repoints_every_derived_path(tmp_path: Path) -> None:
     assert datalog.games_csv() == config.DATA_DIR / "games.csv"
     assert datalog.trophies_csv() == config.DATA_DIR / "menu_trophies.csv"
     assert stats.games_csv() == config.DATA_DIR / "games.csv"
-    assert stats.trophies_csv() == config.DATA_DIR / "menu_trophies.csv"
 
 
 def test_set_home_honours_brawl_data_dir(tmp_path: Path, monkeypatch) -> None:

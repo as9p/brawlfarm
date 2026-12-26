@@ -9,7 +9,7 @@ PyPI has to be told which workflow is allowed to publish the project before the 
 Sign in at [pypi.org](https://pypi.org/), open Your account, Publishing, and add a new pending publisher for GitHub with these four values:
 
 - PyPI project name: `brawlfarm`
-- Owner: `as9pa`
+- Owner: `as9p`
 - Repository name: `brawlfarm`
 - Workflow name: `release.yml`
 - Environment name: `pypi`

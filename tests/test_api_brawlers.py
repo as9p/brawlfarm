@@ -61,11 +61,9 @@ class FakeApiClient:
 
 @pytest.fixture(autouse=True)
 def _fresh_module_state(monkeypatch):
-    """The refresh stamp, the per-id locks and the once-per-process prewarm flag all live
-    at module level, so every test starts as a fresh process would."""
+    """The refresh stamp and the per-id locks live at module level, so every test starts as a fresh process would."""
     monkeypatch.setattr(icons, "_last_refresh_at", None)
     monkeypatch.setattr(brawlers, "_locks", {})
-    monkeypatch.setattr(brawlers, "_prewarmed", False)
 
 
 @pytest.fixture()
@@ -188,43 +186,3 @@ def test_neither_the_token_nor_the_tag_reaches_the_log(api, monkeypatch, caplog)
     assert TOKEN not in text
     assert "2P0YLQ9" not in text
     assert "HTTP 503" in text
-
-
-def test_prewarm_with_no_token_makes_no_call(tmp_path: Path, monkeypatch) -> None:
-    cdn = FakeCdn()
-    FakeApiClient.items = [{"id": 42, "name": "Nori"}]
-    monkeypatch.setattr(icons, "requests", cdn)
-    monkeypatch.setattr(icons, "ApiClient", FakeApiClient)
-    assert brawlers.prewarm(tmp_path, "  ", ["Nori"], sleep=lambda _s: None) == 0
-    assert cdn.urls == []
-    assert not icons.catalog_path(tmp_path).exists()
-
-
-def test_prewarm_fetches_only_the_ids_with_no_file(tmp_path: Path, monkeypatch) -> None:
-    write_catalog(tmp_path, {"NORI": 42, "SHELLY": 9})
-    write_icon(tmp_path, 42)
-    cdn = FakeCdn()
-    monkeypatch.setattr(icons, "requests", cdn)
-    warmed = brawlers.prewarm(tmp_path, TOKEN, ["Nori", "Shelly", "Nori"], sleep=lambda _s: None)
-    assert warmed == 1
-    assert cdn.urls == [SHELLY_URL]
-
-
-def test_prewarm_runs_once_per_process(tmp_path: Path, monkeypatch) -> None:
-    write_catalog(tmp_path, {"SHELLY": 9})
-    cdn = FakeCdn()
-    monkeypatch.setattr(icons, "requests", cdn)
-    assert brawlers.prewarm(tmp_path, TOKEN, ["Shelly"], sleep=lambda _s: None) == 1
-    assert brawlers.prewarm(tmp_path, TOKEN, ["Shelly"], sleep=lambda _s: None) == 0
-    assert cdn.urls == [SHELLY_URL]
-
-
-def test_a_raising_fetch_does_not_propagate(tmp_path: Path, monkeypatch) -> None:
-    write_catalog(tmp_path, {"SHELLY": 9})
-
-    class Exploding:
-        def get(self, url: str, timeout: float | None = None):
-            raise OSError("the socket went away")
-
-    monkeypatch.setattr(icons, "requests", Exploding())
-    assert brawlers.prewarm(tmp_path, TOKEN, ["Shelly"], sleep=lambda _s: None) == 0

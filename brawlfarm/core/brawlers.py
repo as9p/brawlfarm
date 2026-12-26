@@ -72,10 +72,6 @@ def _set_sort(item_label: str, log) -> bool:
     return True
 
 
-def _set_least_trophies(log) -> bool:
-    return _set_sort("Least Trophies", log)
-
-
 def _exit_to_menu() -> None:
     """Return to the main menu using TAPS only (no BACK key): tap the top-left back arrow
     until states.classify sees the MENU; close a stray popup via its red close_x."""
@@ -114,7 +110,7 @@ def select_lowest_trophy_brawler(log=print) -> str | None:
         _exit_to_menu()
         return None
 
-    if not _set_least_trophies(log):
+    if not _set_sort("Least Trophies", log):
         log("[brawlers] sort didn't take, leaving")
         adb.tap(*config.BRAWLER_SORT_LABEL)  # close the stray dropdown
         time.sleep(0.8)
