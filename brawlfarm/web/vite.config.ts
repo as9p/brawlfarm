@@ -20,6 +20,9 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Every file still gets its own globals, but a worker loads jsdom and the modules
+    // once instead of once per file. That start-up was most of the run.
+    pool: "vmThreads",
     setupFiles: ["src/test/setup.ts"],
     globals: false,
   },
