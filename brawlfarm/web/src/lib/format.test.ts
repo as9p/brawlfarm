@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { clock, dateTime, monthDay, num, ordinal, plural, signed, signedOne } from "./format";
+import { dateTime, monthDay, num, ordinal, plural, signed, signedOne } from "./format";
 
 describe("num", () => {
   it("groups the thousands and leaves zero and a negative readable", () => {
@@ -38,20 +38,6 @@ describe("signed", () => {
   it("groups a four-figure delta the same way num does", () => {
     expect(signed(1250)).toBe("+1,250");
     expect(signed(-1250)).toBe("-1,250");
-  });
-});
-
-describe("clock", () => {
-  it("writes a 24-hour wall clock with both fields padded", () => {
-    expect(clock("2026-09-17T05:25:00")).toBe("05:25");
-    expect(clock("2026-09-17T20:18:00")).toBe("20:18");
-    // Midnight is 00, never 24: the h23 cycle is named rather than left to the locale.
-    expect(clock("2026-09-17T00:07:00")).toBe("00:07");
-  });
-
-  it("answers the empty string for a stamp it cannot read", () => {
-    expect(clock("not a time")).toBe("");
-    expect(clock("")).toBe("");
   });
 });
 

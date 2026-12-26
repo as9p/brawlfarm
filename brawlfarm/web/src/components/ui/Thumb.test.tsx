@@ -5,7 +5,6 @@ import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Thumb } from "./Thumb";
-import { clock } from "../../lib/format";
 import { jpegResponse, jsonResponse, stubFetch } from "../../test/http";
 
 const created: string[] = [];
@@ -137,31 +136,6 @@ describe("Thumb", () => {
     expect(calls).toHaveLength(2);
   });
 
-  it("stacks the break caption under the failure instead of over it", async () => {
-    vi.useFakeTimers();
-    stubFetch(() => jsonResponse({ detail: "adb did not answer" }, 503));
-    render(<Thumb name="Pie64" refreshMs={false} dimmed caption="Break until 21:30" />);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    const error = screen.getByText("No screenshot yet. Check that the instance is running.");
-    const caption = screen.getByText("Break until 21:30");
-    expect(error).toBeInTheDocument();
-    expect(caption).toBeInTheDocument();
-    const overlay = screen.getByTestId("thumb-overlay");
-    expect(overlay.className).toContain("flex-col");
-    expect(overlay).toContainElement(error);
-    expect(overlay).toContainElement(caption);
-  });
-
-  it("dims the image and captions it while the instance is on a break", async () => {
-    stubFetch(() => jpegResponse());
-    render(<Thumb name="Pie64" refreshMs={false} dimmed caption="Break until 21:30" />);
-    const image = await screen.findByRole("img", { name: "Pie64 screen" });
-    expect(image.className).toContain("opacity-40");
-    expect(screen.getByText("Break until 21:30")).toBeInTheDocument();
-  });
-
   it("revokes its object url when it unmounts", async () => {
     stubFetch(() => jpegResponse());
     const { unmount } = render(<Thumb name="Pie64" refreshMs={false} />);
@@ -245,35 +219,5 @@ describe("Thumb", () => {
       land();
       await vi.advanceTimersByTimeAsync(0);
     });
-  });
-
-  it("stamps the frame with its age and the clock when the clock is asked for", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-09-10T12:00:05Z"));
-    stubFetch(() => jpegResponse({ "last-modified": "Thu, 10 Sep 2026 12:00:00 GMT" }));
-    render(<Thumb name="Pie64" refreshMs={false} showClock />);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    const at = clock("2026-09-10T12:00:00.000Z");
-    const stamp = screen.getByText(`5 s ago (${at})`);
-    expect(stamp).toHaveAttribute("title", at);
-    // A corner chip, not the block that fills the frame: the picture stays readable.
-    expect(stamp.className).toContain("bottom-2");
-    expect(stamp.className).not.toContain("inset-0");
-    expect(screen.queryByTestId("thumb-overlay")).not.toBeInTheDocument();
-  });
-
-  it("leaves the caption alone without the clock, and titles it either way", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-09-10T12:00:05Z"));
-    stubFetch(() => jpegResponse({ "last-modified": "Thu, 10 Sep 2026 12:00:00 GMT" }));
-    render(<Thumb name="Pie64" refreshMs={false} caption="Break until 21:30" />);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    const caption = screen.getByText("Break until 21:30");
-    expect(caption.textContent).toBe("Break until 21:30");
-    expect(caption).toHaveAttribute("title", clock("2026-09-10T12:00:00.000Z"));
   });
 });

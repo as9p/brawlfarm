@@ -3,7 +3,7 @@ show (spec section 7, Instance screen).
 
 The worker appends one JSON object per line to `<instance dir>/session-<ts>.jsonl`
 (core/datalog.py): `{"ts": ..., "kind": <event kind>, **fields}`. Two readers live here.
-`read_feed` serves history on demand for GET .../feed; `FeedTailer` follows the newest
+`_feed_payload` serves history on demand for GET .../feed; `FeedTailer` follows the newest
 file and publishes each new line onto the event bus, so the panel's feed scrolls without
 polling. Both drop `tap` (one line per tap) and label everything else with the chip it
 belongs under: All, Matches, Interrupts, Errors.

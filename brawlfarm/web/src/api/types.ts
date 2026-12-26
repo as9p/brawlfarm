@@ -50,9 +50,6 @@ export interface InstancePayload {
   player_tag: string;
   session: InstanceSession | null;
   today: Today;
-  /** The newest finished session in the instance folder, so a stopped card is not all
-   * zeros on a cold load. Null when that instance has never written one. */
-  last_session: LastSession | null;
 }
 
 export interface InstancesResponse {
@@ -231,16 +228,6 @@ export type ConnectionStatus = "ok" | "no_token" | "no_tag" | "rejected" | "unre
 export interface ConnectionCheck {
   status: ConnectionStatus;
   checked_at: string;
-}
-
-export interface LastSession {
-  games: number;
-  trophies: number;
-  avg_placement: number | null;
-  disconnects: number;
-  duration_s: number;
-  interrupts: number;
-  ended_at: string;
 }
 
 /**

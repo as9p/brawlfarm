@@ -81,16 +81,6 @@ describe("toast", () => {
     expect(result.current.map((item) => item.tone)).toEqual(["info", "ok", "bad"]);
   });
 
-  it("does not lengthen a toast that offers a retry", () => {
-    const { result } = renderHook(() => useToasts());
-    const retry = vi.fn();
-    act(() => {
-      toast("That did not go through. Try again.", { tone: "bad", retry });
-    });
-    expect(result.current[0].durationMs).toBe(TOAST_MS);
-    expect(result.current[0].retry).toBe(retry);
-  });
-
   it("dismisses by id and ignores an id it has already dropped", () => {
     const { result } = renderHook(() => useToasts());
     let id = 0;

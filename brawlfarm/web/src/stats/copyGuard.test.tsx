@@ -8,8 +8,7 @@ import { MetricsRow } from "./MetricsRow";
 import { PlacementBars } from "./PlacementBars";
 import { RecentGames } from "./RecentGames";
 import { TrophiesByPlacement } from "./TrophiesByPlacement";
-import { SessionPanel } from "../instance/SessionPanel";
-import { makeInstance, makeLastSession, makeStats } from "../test/fixtures";
+import { makeStats } from "../test/fixtures";
 import { renderWithProviders } from "../test/renderWithProviders";
 
 const BANNED = [/\brank\b/i, /top.?4/i];
@@ -24,13 +23,6 @@ describe("placement copy", () => {
         <TrophiesByPlacement rows={stats.summary.trophies_by_placement} />
         <BrawlerTable rows={stats.brawlers} />
         <RecentGames rows={stats.recent} range="7d" />
-        <SessionPanel inst={makeInstance()} avgPlacement={3.4} interrupts={1} stopAt={null} />
-        <SessionPanel
-          inst={makeInstance({ state: "stopped", last_session: makeLastSession() })}
-          avgPlacement={null}
-          interrupts={0}
-          stopAt={null}
-        />
       </>,
     );
     const text = container.textContent ?? "";

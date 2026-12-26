@@ -16,14 +16,6 @@ export { dayTime as dateTime, monthDay } from "./time";
  * zero stays a bare "0" rather than a "+0" that reads as a gain of nothing. */
 const SIGNED = new Intl.NumberFormat("en-US", { signDisplay: "exceptZero" });
 
-/** The h23 cycle is named rather than left to en-US, which would otherwise write midnight
- * as 24:00 under a bare hour12: false. */
-const CLOCK = new Intl.DateTimeFormat("en-US", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
 /** The same sign rule held to one decimal, for averages: "+11.7", "-3.6". */
 const SIGNED_ONE = new Intl.NumberFormat("en-US", {
   signDisplay: "exceptZero",
@@ -45,14 +37,6 @@ export function ordinal(n: number): string {
   if (teen >= 11 && teen <= 13) return `${n}th`;
   const suffix = ["th", "st", "nd", "rd"][n % 10] ?? "th";
   return `${n}${suffix}`;
-}
-
-/** Local wall-clock time; the API's stamps have no timezone and mean local already. An
- * unreadable stamp answers the empty string rather than throwing, the same as time.ts. */
-export function clock(iso: string): string {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return "";
-  return CLOCK.format(at);
 }
 
 export function plural(n: number, word: string): string {

@@ -7,7 +7,7 @@ observation through ``record()`` here, which keeps a per-surface STREAK in
 ``data/<acct>/recalib.json`` and says when the streak has crossed its threshold (→
 emit the ``recalibrate`` event). (The brawler grid is the only live surface now —
 the pass/oddities surfaces went in round 7, the shop freebie in round 8 — but this
-module stays fully surface-agnostic, including the ``per_day`` path below.)
+module stays fully surface-agnostic.)
 
 Contracts (same observability-only stance as core/status.py):
   * The WORKER is this file's only writer (one-writer-per-file rule); writes are
@@ -16,15 +16,11 @@ Contracts (same observability-only stance as core/status.py):
   * Cooldown: ONE alert per surface per day via ``last_alert_date`` — the event
     simply isn't re-emitted that day, but the streak KEEPS counting, so the alert
     re-fires tomorrow if the surface is still broken.
-  * ``per_day=True`` surfaces (thresholds of "N consecutive DAYS") bump the streak
-    at most once per calendar day, so a multi-session day can't fast-forward a
-    days-based threshold. Session-based surfaces (the brawler grid) bump on every
-    suspicious run. (No live surface uses ``per_day`` now — the shop dailies that
-    did was removed in round 8 — but the path is retained and still tested.)
+  * The streak bumps on every suspicious run, however many a day has.
   * A corrupt/missing state file degrades to "start from zero" — never raises
     into the claim/sweep path (callers wrap us anyway, belt and braces).
 
-File shape: ``{surface: {streak, last_inc_date, last_alert_date}}``.
+File shape: ``{surface: {streak, last_alert_date}}``.
 """
 
 from __future__ import annotations

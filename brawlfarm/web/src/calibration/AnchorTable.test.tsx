@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { AnchorTable } from "./AnchorTable";
 import type { Anchor } from "../api/calibration";
-import { clock } from "../lib/format";
+import { hhmm } from "../lib/time";
 
 const EMPTY = "No frame yet.";
 
@@ -88,7 +88,7 @@ describe("AnchorTable", () => {
     const { rerender } = render(table([anchor()], AT));
     rerender(table([anchor({ found: false, expected: true, score: 0.4 })], LATER));
     const seen = within(rowOf("Play button")).getByText(/ ago$/);
-    expect(seen).toHaveAttribute("title", clock(AT));
+    expect(seen).toHaveAttribute("title", hhmm(AT));
   });
 
   it("says never, without a tooltip, for an anchor it has not seen", () => {

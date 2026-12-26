@@ -1,7 +1,7 @@
 /** The clock strings the screens print: ages, wall-clock times and durations. */
 import { describe, expect, it } from "vitest";
 
-import { age, dayTime, duration, hhmm, hhmmss, hoursText, since } from "./time";
+import { age, breakCaption, dayTime, duration, hhmm, hhmmss, hoursText, since } from "./time";
 
 const NOW = Date.parse("2026-09-11T20:00:00");
 
@@ -36,6 +36,13 @@ describe("hhmm and hhmmss", () => {
   it("prints nothing for a stamp it cannot parse", () => {
     expect(hhmm("not a time")).toBe("");
     expect(hhmmss("")).toBe("");
+  });
+});
+
+describe("breakCaption", () => {
+  it("captions a break with its end time, or without one when there is none", () => {
+    expect(breakCaption("2026-09-11T21:30:00")).toBe("Break until 21:30");
+    expect(breakCaption(null)).toBe("On a scheduled break");
   });
 });
 

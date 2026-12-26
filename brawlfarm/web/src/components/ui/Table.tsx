@@ -38,6 +38,8 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { FOCUS_RING } from "./focusRing";
+
 export interface Column<Row> {
   key: string;
   label: string;
@@ -75,11 +77,6 @@ export interface TableProps<Row> {
    * here. */
   rowActive?: (row: Row) => boolean;
 }
-
-/** The one focus ring, restated on the control so it survives an ancestor that sets
- * outline-none. theme.css carries the same rule as the fallback. */
-const FOCUS_RING =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /** The two header styles. Written out rather than composed, so the caps one is the same
  * string it has always been and the six tables that predate this render byte for byte. */

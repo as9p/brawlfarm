@@ -26,6 +26,7 @@ import { Segmented } from "../components/ui/Segmented";
 import { Table, type Column } from "../components/ui/Table";
 import { NOT_RECORDED } from "../lib/copy";
 import { monthDay, num, signed } from "../lib/format";
+import { netTone } from "../lib/states";
 import { type DayRow, rollUpDays } from "./days";
 import { formatMoment } from "./format";
 
@@ -118,14 +119,6 @@ const DAY_CAP = 14;
 /** The line box at 11 px type, the gap the end labels are nudged by. Two y-axis labels
  * closer together than this would overprint each other. */
 const LABEL_H = 12;
-
-/** The same three tones the brawler table reads a net by, so a day and a brawler agree
- * on what a gain looks like. */
-function netTone(net: number): string {
-  if (net > 0) return "text-accent";
-  if (net < 0) return "text-bad";
-  return "text-muted";
-}
 
 function colorFor(index: number): string {
   return SERIES_COLORS[index % SERIES_COLORS.length];
