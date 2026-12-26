@@ -21,6 +21,7 @@ import { Link, useLocation } from "react-router";
 
 import { listAlerts } from "../api/alerts";
 import { queryKeys } from "../api/queries";
+import { FOCUS_RING } from "../components/ui/focusRing";
 import { useConnection } from "../live/useEvents";
 import { openAlertsDrawer } from "../lib/alertsDrawer";
 import { TONE_DOT } from "../lib/states";
@@ -66,11 +67,6 @@ export function alertsLabel(unread: number): string {
 }
 
 type Shape = "rail" | "tabs";
-
-/** The one focus ring, restated on the control so it survives an ancestor that sets
- * outline-none. theme.css carries the same rule as the fallback. */
-const FOCUS_RING =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /** The accent mark: a bar on the rail's inner edge, or along the tab bar's top edge. It is
  * always there and only fades, so arriving on a section is opacity and nothing else. */

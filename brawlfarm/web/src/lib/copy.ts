@@ -8,14 +8,12 @@
 const NUMBER = new Intl.NumberFormat("en-US");
 
 export const ELLIPSIS = "…";
-export const APOSTROPHE = "’";
 
 export const NO_GAMES_YET = "No games yet";
 export const NO_INSTANCES_YET = "No instances yet.";
 export const QUEUE_EMPTY = "Queue is empty";
 export const NOT_SET = "Not set";
 export const NOT_YET = "Not yet";
-export const NOT_STARTED = "Not started";
 export const NOT_RECORDED = "Not recorded";
 export const NO_BRAWLER_YET = "No brawler selected yet";
 

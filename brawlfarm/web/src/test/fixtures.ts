@@ -10,7 +10,6 @@ import type {
   ConnectionCheck,
   FeedRecord,
   InstancePayload,
-  LastSession,
   PlanResponse,
   RosterBrawler,
   SchedulePayload,
@@ -42,7 +41,6 @@ export function makeInstance(overrides: Partial<InstancePayload> = {}): Instance
       session: "session-20260911-190540.jsonl",
     },
     today: { games: 12, trophies: 86 },
-    last_session: null,
     ...overrides,
   };
 }
@@ -239,17 +237,4 @@ export function makeStats(overrides: Partial<StatsResponse> = {}): StatsResponse
 
 export function makeConnection(overrides: Partial<ConnectionCheck> = {}): ConnectionCheck {
   return { status: "ok", checked_at: "2026-09-12T22:14:07", ...overrides };
-}
-
-export function makeLastSession(overrides: Partial<LastSession> = {}): LastSession {
-  return {
-    games: 12,
-    trophies: 86,
-    avg_placement: 3.4,
-    disconnects: 1,
-    duration_s: 4447,
-    interrupts: 2,
-    ended_at: "2026-09-12T22:14:07",
-    ...overrides,
-  };
 }

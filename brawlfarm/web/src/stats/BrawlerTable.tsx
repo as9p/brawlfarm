@@ -17,6 +17,7 @@ import { BrawlerIcon } from "../components/ui/BrawlerIcon";
 import { Table, type Column } from "../components/ui/Table";
 import { NOT_RECORDED } from "../lib/copy";
 import { signed } from "../lib/format";
+import { netTone } from "../lib/states";
 
 export interface BrawlerTableProps {
   rows: StatsBrawler[];
@@ -25,12 +26,6 @@ export interface BrawlerTableProps {
 type SortKey = "name" | "games" | "net" | "avg_placement" | "win_rate";
 
 const EMPTY = "No games in this range.";
-
-function netTone(net: number): string {
-  if (net > 0) return "text-accent";
-  if (net < 0) return "text-bad";
-  return "text-muted";
-}
 
 function compare(a: StatsBrawler, b: StatsBrawler, key: SortKey, dir: "asc" | "desc"): number {
   if (key === "name") {

@@ -30,7 +30,6 @@ import {
   useScores,
 } from "./useCalibration";
 import { openCalibrationFolder } from "../api/calibration";
-import type { InstanceState } from "../api/types";
 import { useInstances } from "../api/useInstances";
 import { Button, buttonClass } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
@@ -39,7 +38,7 @@ import { Segmented } from "../components/ui/Segmented";
 import { StateChip } from "../components/ui/StateChip";
 import { CALIBRATION_INTRO } from "../lib/copy";
 import { failureMessage, toast } from "../lib/toast";
-import { phaseLabel } from "../lib/states";
+import { STOPPABLE_STATES, phaseLabel } from "../lib/states";
 import { age } from "../lib/time";
 
 /** A region's bottom hairline. */
@@ -48,14 +47,6 @@ const REGION = "border-b border-line";
 /** A region beside another: a hairline to its right from 820 px up, and below it on a
  * phone, where the regions stack in one column. */
 const SPLIT = "border-line max-[819px]:border-b min-[820px]:border-r";
-
-/** An instance in one of these writes no new frame, so the page scores the last one once
- * and stops polling. Same three as the Instance page's Stop button. */
-const NOT_RUNNING: ReadonlySet<InstanceState> = new Set<InstanceState>([
-  "stopped",
-  "scheduled_break",
-  "offline",
-]);
 
 const SHOW_OPTIONS: readonly { value: OverlayShow; label: string }[] = [
   { value: "taps", label: "Where it taps" },
@@ -108,12 +99,12 @@ export function Calibration() {
   // The first running instance is the one worth looking at; the first configured one is
   // the fallback so a wholly stopped fleet still has a frame to show.
   const preferred =
-    instances.find((inst) => !NOT_RUNNING.has(inst.state))?.name ?? instances[0]?.name ?? null;
+    instances.find((inst) => STOPPABLE_STATES.has(inst.state))?.name ?? instances[0]?.name ?? null;
   const chosen = picked !== null && instances.some((inst) => inst.name === picked)
     ? picked
     : preferred;
   const instance = instances.find((inst) => inst.name === chosen);
-  const running = instance !== undefined && !NOT_RUNNING.has(instance.state);
+  const running = instance !== undefined && STOPPABLE_STATES.has(instance.state);
 
   const calibration = useCalibrationFile();
   const scores = useScores(chosen, running);

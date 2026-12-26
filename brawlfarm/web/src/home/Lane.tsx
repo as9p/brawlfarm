@@ -19,13 +19,12 @@ import { Button } from "../components/ui/Button";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { StateChip } from "../components/ui/StateChip";
 import { Thumb } from "../components/ui/Thumb";
-import { breakCaption } from "../fleet/InstanceCard";
 import { useVisiblePolling } from "../live/useVisiblePolling";
 import { NO_BRAWLER_YET, NOT_SET } from "../lib/copy";
 import { num, signed } from "../lib/format";
 import { timeline } from "../lib/schedule";
 import { STOPPABLE_STATES, phaseLabel } from "../lib/states";
-import { age } from "../lib/time";
+import { age, breakCaption } from "../lib/time";
 import { failureMessage, toast } from "../lib/toast";
 
 const THUMB_MS = 5000;

@@ -1,5 +1,7 @@
 /** A real button[role=switch]: the keyboard, the screen reader and the pointer all get
  * the same control, and the visible label is its accessible name. */
+import { FOCUS_RING } from "./focusRing";
+
 export interface SwitchProps {
   checked: boolean;
   onChange: (next: boolean) => void;
@@ -8,11 +10,6 @@ export interface SwitchProps {
   /** The id of a help line rendered next to the switch, read out after the label. */
   describedBy?: string;
 }
-
-/** The one focus ring, restated on the control so it survives an ancestor that sets
- * outline-none. theme.css carries the same rule as the fallback. */
-const FOCUS_RING =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /** The four looks, keyed by `${checked}-${disabled}`. A disabled switch goes grey in both
  * positions, so being off limits is its own signal rather than a dimming of the accent,

@@ -29,6 +29,11 @@ export function hhmm(iso: string): string {
   return `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 
+/** What a break says while it lasts, with its end when the API named one. */
+export function breakCaption(until: string | null): string {
+  return until === null ? "On a scheduled break" : `Break until ${hhmm(until)}`;
+}
+
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
 /** "Sep 17": the short date, for a day that needs naming without a clock on it. */

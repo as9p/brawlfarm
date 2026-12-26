@@ -16,10 +16,9 @@
  * switch's copy is shrunk to nothing and the field's label is made screen-reader-only. Both
  * stay in the accessibility tree as the control's name, and neither component's props change.
  *
- * Three layouts. "row" is a grid cell: the title in a fixed column, then the control, then
- * an optional action. "stacked" puts the control under the title at the full cell width, for
- * a control that would be cut off mid-word beside it. "switch" puts the switch first with
- * the title and hint beside it, which is how the Behavior grid reads.
+ * Two layouts. "row" is a grid cell: the title in a fixed column, then the control.
+ * "switch" puts the switch first with the title and hint beside it, which is how the
+ * Behavior grid reads.
  */
 import { type ReactNode, useId } from "react";
 
@@ -32,9 +31,7 @@ export interface SettingRowProps {
   /** At most one short muted hint shown inline, like "over a session away". */
   hint?: string;
   error?: string;
-  layout?: "row" | "stacked" | "switch";
-  /** A trailing action in a "row" layout, such as a link button. */
-  action?: ReactNode;
+  layout?: "row" | "switch";
   children: ReactNode;
 }
 
@@ -56,7 +53,6 @@ export function SettingRow({
   hint,
   error,
   layout = "row",
-  action,
   children,
 }: SettingRowProps) {
   const descriptionId = useId();
@@ -76,23 +72,12 @@ export function SettingRow({
         </p>
       </div>
     );
-  } else if (layout === "stacked") {
-    body = (
-      <>
-        <div className="flex min-h-[28px] items-center gap-2.5">
-          <p className="text-[13px] font-medium">{title}</p>
-          {hintNode}
-        </div>
-        <div className="mt-2 w-full [&_label]:sr-only">{children}</div>
-      </>
-    );
   } else {
     body = (
       <div className="flex min-h-[28px] items-center gap-2.5">
         <p className="w-[116px] shrink-0 text-[13px] font-medium">{title}</p>
         <div className={`min-w-0 flex-1 ${HIDE_OWN_LABEL}`}>{children}</div>
         {hintNode}
-        {action}
       </div>
     );
   }

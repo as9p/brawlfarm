@@ -84,6 +84,13 @@ export const TONE_TEXT: Record<Tone, string> = {
   idle: "text-idle",
 };
 
+/** The tone a net trophy change reads in, so a day and a brawler agree on a gain. */
+export function netTone(net: number): string {
+  if (net > 0) return "text-accent";
+  if (net < 0) return "text-bad";
+  return "text-muted";
+}
+
 export function stateLabel(state: InstanceState): string {
   return STATE_LABELS[state];
 }
