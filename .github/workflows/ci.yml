@@ -29,7 +29,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run python tools/scrub_check.py
-      - run: uv run pytest -q
+      - run: uv run pytest -q --durations=80 --durations-min=0.05
       - run: uv build --wheel
       - name: the wheel carries the built panel
         run: |
