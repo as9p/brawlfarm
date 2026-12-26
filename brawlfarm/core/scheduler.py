@@ -585,9 +585,10 @@ def _draw_account_day(
 
     # The seam source. Fresh draw: yesterday's last-session end from the snapshot
     # (None on the first-ever day / fresh install / old-model state -> fail-soft, no
-    # seam floor). Re-derive: the SAME prev value the original draw used (snapshotted
-    # as ``seam_prev``), so a mid-day nonce bump or lost-plan replay keeps the seam.
-    if re_derive:
+    # seam floor). Any second draw of the SAME day: the prev value the first draw used
+    # (snapshotted as ``seam_prev``), so a mid-day nonce bump or lost-plan replay keeps
+    # the seam. ``last_session_end`` is by then this very day's own end.
+    if st.get("plan_date") == date_str:
         seam_prev = _parse(st["seam_prev"]) if st.get("seam_prev") else None
     else:
         seam_prev = _parse(st["last_session_end"]) if st.get("last_session_end") else None

@@ -125,7 +125,7 @@ def my_brawler(entry: dict, my_tag: str | None = None) -> str | None:
                 return p.get("brawler", {}).get("name")
         return None
 
-    battle = entry.get("battle", {})
+    battle = entry.get("battle") or {}
     # Showdown: teams is a list of teams, each a list of players.
     for team in battle.get("teams", []) or []:
         found = scan(team)

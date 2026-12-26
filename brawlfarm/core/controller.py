@@ -56,6 +56,7 @@ from brawlfarm.core.states import State
 # --- tunable timeouts (seconds / counts) ---
 QUEUE_REPRESS = 8.0  # if still on MENU this long after PLAY, press again
 QUEUE_TIMEOUT = 45.0  # no matchmaking seen this long -> recover
+QUEUE_MAX_REPRESS = int(QUEUE_TIMEOUT // QUEUE_REPRESS)  # the same limit, counted in presses
 MATCH_TIMEOUT = 360.0  # playing this long without results -> recover
 RETURN_PATIENCE = 4  # short: let menu-load transitions resolve to MENU before tapping
 DROP_TAPS = 30  # tap-through budget for drops/reward reveals (chaos can split 2/4/8)
@@ -128,6 +129,8 @@ class Controller:
         self.last_sig = None
 
         self.matchmaking_seen = False
+        self._queue_presses = 0  # PLAY re-presses and invites declined in this queuing visit
+        self._queue_stalls = 0  # queuing visits in a row that never left the menu
         self.unknown_clears = 0
         self.recovery_attempts = 0
         self.disconnect_count = 0
@@ -251,6 +254,7 @@ class Controller:
         self.phase = name
         self.phase_started = time.monotonic()
         self.unknown_clears = 0
+        self._queue_presses = 0
         self._results_taps = 0  # results-stuck counter is per-visit (network-stuck)
         self._blind_since = None
         self._write_status()
@@ -1115,6 +1119,7 @@ class Controller:
         A disconnect REJOIN deliberately does not come through here: it's the same
         match, so the gas state is still true."""
         self.set_phase("playing")
+        self._queue_stalls = 0
         self.last_attack = self.last_move = 0.0
         self._last_move_kind = None
         self._last_move_heading = self._last_move_target = None
@@ -1140,6 +1145,12 @@ class Controller:
             return
         if state == State.MENU:
             if elapsed > QUEUE_REPRESS:
+                # Each press restarts the clock below, so QUEUE_TIMEOUT alone never ends a
+                # menu that ignores PLAY (seen live: 958 presses in 2 h 19 min).
+                if self._queue_presses >= QUEUE_MAX_REPRESS:
+                    self._queue_stalled()
+                    return
+                self._queue_presses += 1
                 # Still on the menu this long after PLAY? A TEAM INVITE modal may be
                 # sitting over it eating the taps (PLAY can stay visible beside the
                 # modal, so this still classifies MENU). Check before re-pressing.
@@ -1157,6 +1168,17 @@ class Controller:
             return
         if elapsed > QUEUE_TIMEOUT:
             self.recover("queue_timeout")
+
+    def _queue_stalled(self) -> None:
+        """PLAY does nothing on a menu that looks normal: relaunch the game. Reaching the
+        menu again resets recovery_attempts, so the stalls are counted apart and the run
+        stops once relaunching has not helped MAX_RECOVERY times."""
+        self._queue_stalls += 1
+        if self._queue_stalls > MAX_RECOVERY:
+            self.stop("too_many_recoveries:queue_timeout")
+            return
+        self._dismiss_tried = True  # the menu itself is up: relaunch, do not tap around on it
+        self.recover("queue_timeout")
 
     def _end_match(self) -> None:
         self.games_played += 1

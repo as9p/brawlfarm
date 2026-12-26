@@ -829,7 +829,8 @@ class Supervisor:
         if pid is None:
             return False
         ok = bool(self._kill(pid, log=log.warning))
-        self._stop_asked.pop(name, None)
+        if ok or not self._alive(pid):  # a refused kill leaves the graceful stop pending
+            self._stop_asked.pop(name, None)
         self.poke()
         return ok
 

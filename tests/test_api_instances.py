@@ -137,9 +137,10 @@ def test_today_counts_only_counts_todays_local_matches(tmp_path: Path) -> None:
             (now - timedelta(hours=1), 9),
             (now - timedelta(hours=2), -4),
             (now - timedelta(days=1), 50),
+            (now - timedelta(hours=3), "inf"),  # a damaged cell counts as zero trophies
         ],
     )
-    assert instances.today_counts(inst_dir, now) == {"games": 2, "trophies": 5}
+    assert instances.today_counts(inst_dir, now) == {"games": 3, "trophies": 5}
     assert instances.today_counts(tmp_path / "no-such-instance", now) == {"games": 0, "trophies": 0}
 
 

@@ -134,7 +134,7 @@ def _int_or_zero(value) -> int:
     """A hand-edited or half-written cell counts as zero, never as an exception."""
     try:
         return int(float(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0
 
 

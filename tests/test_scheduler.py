@@ -460,6 +460,19 @@ def test_seam_redrives_via_state_snapshot(tmp_path, monkeypatch):
     assert replay["day_end"] == n2["day_end"]
 
 
+def test_a_redraw_of_today_keeps_yesterdays_seam(tmp_path, monkeypatch):
+    # A nonce bump draws the same day again. By then last_session_end is this day's own
+    # end, near midnight: used as the seam it would push the new plan past today.
+    monkeypatch.setenv("BRAWL_SCHED_DATA_ROOT", str(tmp_path))
+    monkeypatch.delenv("BRAWL_SCHED_TEST_PLAN", raising=False)
+    st: dict = {}
+    n1 = S._draw_account_day("salt", "#TAG", st, "2026-06-10", 0, datetime(2026, 6, 10, 0, 0))
+    S._draw_account_day("salt", "#TAG", st, "2026-06-11", 0, datetime(2026, 6, 11, 0, 0))
+    redraw = S._draw_account_day("salt", "#TAG", st, "2026-06-11", 1, datetime(2026, 6, 11, 0, 0))
+    assert st["seam_prev"] == n1["sessions"][-1]["end"]
+    assert S._parse(redraw["sessions"][0]["start"]) < datetime(2026, 6, 11, 12, 0)
+
+
 # --- cross-account phase stagger (round 6) ------------------------------------------
 
 

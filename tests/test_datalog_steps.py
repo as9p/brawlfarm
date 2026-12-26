@@ -86,3 +86,10 @@ def test_original_events_still_logged_unchanged(dl):
     dl.event("dnd", friends="ok")
     kinds = [r["kind"] for r in _recs(dl)]
     assert kinds == ["dnd", "step"]  # mirror appends AFTER the original
+
+
+def test_a_null_event_still_logs_the_game(dl):
+    """The API sends "event": null for some games; the row is kept, the map is blank."""
+    entry = {"battleTime": "20260911T201800.000Z", "event": None, "battle": {"rank": 2}}
+    assert dl.log_games_from_battlelog([entry]) == 1
+    assert "20260911T201800.000Z" in datalog.games_csv().read_text(encoding="utf-8")
