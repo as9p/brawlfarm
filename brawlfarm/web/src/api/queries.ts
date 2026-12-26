@@ -15,7 +15,7 @@ export const queryKeys = {
   plan: (name: string) => ["plan", name] as const,
   schedule: (name: string) => ["schedule", name] as const,
   feed: (name: string, kind: FeedKind) => ["feed", name, kind] as const,
-  /** Fleet-wide with no argument, scoped to one instance for the session panel. Both
+  /** Fleet-wide with no argument, scoped to one instance for its own page. Both
    * start with ["stats", "today"], so one invalidation covers them. */
   statsToday: (instance?: string) =>
     instance === undefined ? (["stats", "today"] as const) : (["stats", "today", instance] as const),
