@@ -60,6 +60,7 @@ QUEUE_MAX_REPRESS = int(QUEUE_TIMEOUT // QUEUE_REPRESS)  # the same limit, count
 MATCH_TIMEOUT = 360.0  # playing this long without results -> recover
 RETURN_PATIENCE = 4  # short: let menu-load transitions resolve to MENU before tapping
 DROP_TAPS = 30  # tap-through budget for drops/reward reveals (chaos can split 2/4/8)
+FORCED_CONFIRM = 3  # forced-tutorial frames in a row before the playing phase hands over
 BACK_TRIES = 4  # BACK attempts if tapping never reaches a known screen
 MAX_RECOVERY = 4  # consecutive recoveries (without reaching menu) before stop
 MEGA_QUEST_MAX_STREAK = 2  # backstop: don't re-enter QUESTS this many times w/o a game played
@@ -226,6 +227,7 @@ class Controller:
         self._claw_rounds = 0  # forced-claw button holds since the last launch or recover()
         self._playing_modal_i = 0  # in-match iteration counter for the modal scan
         self._blind_since: float | None = None  # playing without an IN_MATCH frame since
+        self._forced_streak = 0  # playing-phase frames in a row that show a forced tutorial
         self._blind_reported = False  # that stretch already logged as blind_playing
         self._dismiss_tried = False  # recover() soft dismiss-ladder used this cycle
         self._update_checked = False  # game auto-update check used this run (unreadable: reset)
@@ -257,6 +259,7 @@ class Controller:
         self._queue_presses = 0
         self._results_taps = 0  # results-stuck counter is per-visit (network-stuck)
         self._blind_since = None
+        self._forced_streak = 0
         self._write_status()
 
     def _maybe_shot(self, screen, tag: str) -> None:
@@ -1529,15 +1532,20 @@ class Controller:
             return
         if state != State.IN_MATCH:
             # A RELOAD is a login, and a login can open a forced tutorial. Only the returning
-            # phase plays those; waiting here cost MATCH_TIMEOUT and a relaunch.
+            # phase plays those; waiting here cost MATCH_TIMEOUT and a relaunch. It also taps
+            # through screens it does not know, so one odd frame of a match must not get there.
             if state == State.UNKNOWN and (
                 states.is_forced_gallery(screen) or states.is_forced_claw(screen)
             ):
-                self.set_phase("returning")
+                self._forced_streak += 1
+                if self._forced_streak >= FORCED_CONFIRM:
+                    self.set_phase("returning")
                 return
+            self._forced_streak = 0
             self._note_blind(screen, state)
             return  # loading / transient — do NOT blind-swipe (only act when in-match)
         self._blind_since = None
+        self._forced_streak = 0
         # In-match modal scan (r8 self-heal, live incident: a gray "Server error:
         # 43" box sat over the match forever — the PLAYING phase never scanned for
         # modals). Cheap, but throttled to every Nth in-match iteration to protect the
@@ -1761,9 +1769,9 @@ class Controller:
         tick; returns False (and clears the guard: some other branch is about to run)
         otherwise."""
         # Android "Rate Brawl Stars" dialog: sits over any screen (live over Daily Wins) and
-        # ignores taps outside it and BACK. PLAY or PROCEED can stay visible below it, so the
-        # frame may be named MENU or RESULTS. Checked first: its structure gate is cheap, and
-        # it covers whatever is under it.
+        # ignores taps outside it and BACK. PLAY, PROCEED or a ✕ still matches below it, so
+        # the frame may be named MENU, RESULTS or POPUP. Checked first: its structure gate is
+        # cheap, and it covers whatever is under it.
         if state != State.IN_MATCH and states.is_rate_dialog(screen):
             self._guarded_handler("rate_dialog", self.handle_rate_dialog, screen)
             return True
@@ -2195,14 +2203,14 @@ class Controller:
                         self._clear_handler_repeat()
                         self.handle_disconnect(screen)
                         continue
-                    if state == State.POPUP:
-                        self._clear_handler_repeat()
-                        self.handle_popup(screen)
-                        continue
-                    # RATE dialog (any frame outside a match), DAILY STREAK and TEAM INVITE modals
+                    # RATE dialog (any frame outside a match, so before the popups: a dimmed ✕
+                    # below the dialog still matches), DAILY STREAK and TEAM INVITE modals
                     # (UNKNOWN frames only, keeps the hot path cheap): handled under a repeat
                     # guard that escalates to recover() when the same handler keeps coming back.
                     if self._unknown_modal(screen, state):
+                        continue
+                    if state == State.POPUP:
+                        self.handle_popup(screen)
                         continue
                     # Fast re-entry: a sustained UNKNOWN can mean the game dropped to the
                     # BlueStacks/Android home (crash/exit). Don't wait out the ~6-min

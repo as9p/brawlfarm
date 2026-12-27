@@ -2,7 +2,7 @@
 first input?
 
 Every row is a screen that stalled a farm once, or one next to it that must not be mistaken
-for it. The real run() loop gets the screen twice, with adb stubbed, and stops at its first
+for it. The real run() loop gets the screen a few times, with adb stubbed, and stops at its first
 input, so the order of the checks is under test and not only one detector at a time.
 
 The repo holds crops, not full captures, so a screen here is the crop at its real place on a
@@ -24,11 +24,11 @@ import pytest
 
 from brawlfarm.core import config, preview, states
 from brawlfarm.core import controller as controller_mod
-from brawlfarm.core.controller import QUEUE_REPRESS, RETURN_PATIENCE, Controller
+from brawlfarm.core.controller import FORCED_CONFIRM, QUEUE_REPRESS, RETURN_PATIENCE, Controller
 from brawlfarm.core.states import State
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
-TICKS = 2  # the second one is for a screen that first hands over to another phase
+TICKS = FORCED_CONFIRM + 1  # the last one is for the phase a forced tutorial hands over to
 NEAR = 45  # px around the expected point; the buttons are larger than this
 SKY, TEAL = (255, 224, 161), (193, 255, 15)  # BGR, as in test_controller_forced_claw.py
 WALL, SIGN = (30, 30, 240), (40, 200, 240)  # BGR, inside the _GALLERY_* ranges
@@ -132,6 +132,7 @@ ROWS = [
     Row("rate_dialog", (RATE,), State.UNKNOWN, "tap", NEVER),
     Row("rate_dialog_while_playing", (RATE,), State.UNKNOWN, "tap", NEVER, "playing"),
     Row("rate_dialog_over_the_menu", (PLAY, TRIO, DIM, RATE), State.MENU, "tap", NEVER, "queuing"),
+    Row("rate_dialog_over_a_popup", (("close_x", 1360, 50), DIM, RATE), State.POPUP, "tap", NEVER),
     Row(
         "rate_dialog_over_results",
         (centred("proceed", config.PROCEED_BUTTON), DIM, RATE),
@@ -285,8 +286,9 @@ class _Stop(BaseException):
     """Ends run() from inside a stub; no handler in the loop catches it."""
 
 
-def first_look(monkeypatch, frame: np.ndarray, phase: str) -> tuple[State, tuple | None]:
-    """Run the real loop on one unchanging frame: the state it names, its first input or None."""
+def first_look(monkeypatch, frame: np.ndarray, phase: str) -> tuple[State, tuple | None, str]:
+    """Run the real loop on one unchanging frame: the state it names, its first input
+    or None, and the phase it ends in."""
     monkeypatch.setattr(controller_mod, "ApiClient", lambda: None)
     c = Controller()
     c.phase = phase
@@ -337,7 +339,7 @@ def first_look(monkeypatch, frame: np.ndarray, phase: str) -> tuple[State, tuple
     monkeypatch.setattr(Controller, "event_shot", lambda *a: None)
     with pytest.raises(_Stop):
         c.run()
-    return named[0], seen[0] if seen else None
+    return named[0], seen[0] if seen else None, c.phase
 
 
 KNOWN_GAPS = {
@@ -360,14 +362,30 @@ KNOWN_GAPS = {
 )
 def test_names_the_screen_and_sends_the_right_first_input(row, monkeypatch):
     frame = screen(*row.parts)
-    got_state, got = first_look(monkeypatch, frame, row.phase)
+    got_state, got, phase = first_look(monkeypatch, frame, row.phase)
     assert got_state is row.state
     if row.action is None:
         assert got is None
-    elif row.action == "play":  # moves or attacks, whichever came first
-        assert got is not None and got[0] in ("tap", "swipe", "tap_hold")
+        assert phase == row.phase  # the returning phase would tap a few frames later
+    elif row.action == "play":  # the joystick, and not the OK of a modal that is not there
+        assert got is not None and got[:3] == ("swipe", *config.MOVE_ORIGIN)
     elif row.action.startswith("key"):
         assert got == ("keyevent", int(row.action.split()[1]))
     else:
         assert got is not None and got[0] == {"tap": "tap", "hold": "tap_hold"}[row.action]
         assert abs(got[1] - row.at[0]) <= NEAR and abs(got[2] - row.at[1]) <= NEAR
+
+
+def test_a_forced_tutorial_must_stay_up_before_the_playing_phase_hands_over(monkeypatch):
+    tutorial, loading = screen(*GALLERY), screen()
+    monkeypatch.setattr(controller_mod, "ApiClient", lambda: None)
+    c = Controller()
+    c.phase = "playing"
+    for _ in range(3):  # short of the count each time: a frame in between starts it again
+        for _ in range(FORCED_CONFIRM - 1):
+            c.phase_playing(tutorial, State.UNKNOWN)
+        c.phase_playing(loading, State.UNKNOWN)
+    assert c.phase == "playing"
+    for _ in range(FORCED_CONFIRM):
+        c.phase_playing(tutorial, State.UNKNOWN)
+    assert c.phase == "returning"
