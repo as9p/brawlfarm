@@ -143,6 +143,21 @@ def test_today_counts_only_counts_todays_local_matches(tmp_path: Path) -> None:
     assert instances.today_counts(tmp_path / "no-such-instance", now) == {"games": 0, "trophies": 0}
 
 
+def test_today_counts_keeps_both_ends_of_the_local_day_and_any_column_order(tmp_path: Path) -> None:
+    """The UTC day of a match near local midnight is often yesterday or tomorrow."""
+    midnight = datetime(2026, 6, 15)  # no clock change on this day
+    inst_dir = tmp_path / "alpha"
+    first, last = midnight + timedelta(minutes=1), midnight + timedelta(hours=23, minutes=59)
+    _write_games(inst_dir, [(midnight - timedelta(minutes=1), 50), (first, 1), (last, 2)])
+    for now in (first, last):
+        assert instances.today_counts(inst_dir, now) == {"games": 2, "trophies": 3}
+
+    path = inst_dir / "games.csv"
+    swapped = [",".join(reversed(line.split(","))) for line in path.read_text().splitlines()]
+    path.write_text("\n".join(swapped) + "\n", encoding="utf-8")
+    assert instances.today_counts(inst_dir, last) == {"games": 2, "trophies": 3}
+
+
 def test_an_unknown_or_malformed_name_is_404_before_any_folder_is_made(api) -> None:
     client, _sup, home = api
     for path in ("/api/instances/ghost/stop", "/api/instances/not$valid/stop"):

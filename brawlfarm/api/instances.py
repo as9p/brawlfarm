@@ -15,7 +15,8 @@ from __future__ import annotations
 import asyncio
 import csv
 import shutil
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from itertools import chain
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -75,15 +76,25 @@ def today_counts(inst_dir: Path, now: datetime) -> dict:
     match played at 00:30 local counts for today even though its UTC stamp says
     yesterday. A missing or unreadable file is zeros -- a broken CSV must never break a
     Fleet card.
+
+    The file keeps every match ever logged and the panel asks again and again, so lines
+    whose UTC day cannot be today anywhere on Earth are dropped by their first characters,
+    before any of them is parsed. games.csv starts each line with battleTime
+    (core/datalog.py); a file with another first column is read in full.
     """
     path = Path(inst_dir) / "games.csv"
     today = now.date()
+    near_days = tuple(f"{today + timedelta(days=d):%Y%m%d}" for d in (-1, 0, 1))
     local_tz = now.astimezone().tzinfo
     games = 0
     trophies = 0
     try:
         with path.open("r", encoding="utf-8", newline="") as fh:
-            for row in csv.DictReader(fh):
+            header = fh.readline()
+            lines = fh
+            if header.startswith("battleTime"):
+                lines = (line for line in fh if line.startswith(near_days))
+            for row in csv.DictReader(chain([header], lines)):
                 stamped = _battle_time(row.get("battleTime"))
                 if stamped is None or stamped.astimezone(local_tz).date() != today:
                     continue
@@ -147,13 +158,13 @@ async def list_instances(request: Request) -> dict:
     home = get_home(request)
     now = datetime.now()
     by_name = {v.name: v for v in sup.views()}
-    out = []
-    for inst in sup.settings.instances:
-        view = by_name.get(inst.name)
-        if view is None:
-            continue
-        out.append(instance_payload(view, inst, S.instance_dir(home, inst.name), now))
-    return {"instances": out}
+    known = [(by_name[i.name], i) for i in sup.settings.instances if i.name in by_name]
+
+    def payloads() -> list[dict]:
+        return [instance_payload(v, i, S.instance_dir(home, i.name), now) for v, i in known]
+
+    # Reads two files per instance, so it must not hold up every other request.
+    return {"instances": await asyncio.to_thread(payloads)}
 
 
 @router.post("/api/instances/{name}/start", status_code=202)
