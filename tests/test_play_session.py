@@ -913,7 +913,7 @@ def test_no_module_under_play_reaches_for_an_input_helper() -> None:
 
 def test_a_whole_session_with_the_rules_sends_no_input(h, monkeypatch) -> None:
     sent: list[str] = []
-    for name in ("tap", "swipe", "tap_hold", "keyevent", "input_text", "go_home", "_write_touch"):
+    for name in ("tap", "swipe", "tap_hold", "keyevent", "go_home", "_write_touch"):
         monkeypatch.setattr(capture.adb, name, lambda *a, name=name, **k: sent.append(name))
     reading_is(monkeypatch, READING)
     h.detector.boxes = SELF_AND_CUBE

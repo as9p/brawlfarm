@@ -14,7 +14,6 @@ def test_set_home_repoints_every_derived_path(tmp_path: Path) -> None:
     assert config.HOME_DIR == home.resolve()
     assert config.DATA_DIR == home.resolve() / "data"
     assert config.CAPTURES_DIR == home.resolve() / "captures"
-    assert config.ONBOARD_SHOTS_DIR == home.resolve() / "captures" / "onboard"
     assert datalog.games_csv() == config.DATA_DIR / "games.csv"
     assert datalog.trophies_csv() == config.DATA_DIR / "menu_trophies.csv"
     assert stats.games_csv() == config.DATA_DIR / "games.csv"

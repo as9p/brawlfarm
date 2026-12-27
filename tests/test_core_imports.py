@@ -21,12 +21,12 @@ def test_config_has_no_instances_or_tag_at_import(tmp_path) -> None:
     assert result.returncode == 0, result.stderr
 
 
-def test_set_instances_feeds_scheduler_and_onboarding() -> None:
-    from brawlfarm.core import config, onboarding
+def test_set_instances_registers_the_table() -> None:
+    from brawlfarm.core import config
 
     config.set_instances({"Pie64": {"port": "5555", "tag": "", "data": "data/Pie64"}})
     try:
-        assert "5555" in onboarding.farm_ports()
+        assert config.INSTANCES["Pie64"]["port"] == "5555"
         assert config.INSTANCES["Pie64"]["data"] == "data/Pie64"
     finally:
         config.set_instances({})
