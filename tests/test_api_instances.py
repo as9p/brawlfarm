@@ -145,7 +145,7 @@ def test_today_counts_only_counts_todays_local_matches(tmp_path: Path) -> None:
 
 def test_today_counts_keeps_both_ends_of_the_local_day_and_any_column_order(tmp_path: Path) -> None:
     """The UTC day of a match near local midnight is often yesterday or tomorrow."""
-    midnight = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    midnight = datetime(2026, 6, 15)  # no clock change on this day
     inst_dir = tmp_path / "alpha"
     first, last = midnight + timedelta(minutes=1), midnight + timedelta(hours=23, minutes=59)
     _write_games(inst_dir, [(midnight - timedelta(minutes=1), 50), (first, 1), (last, 2)])
