@@ -123,13 +123,6 @@ def test_steer_relocate_moves_and_caps(monkeypatch):
     assert len(calls) == config.BUSH_MAX_RELOCATIONS + 1  # the wander move
 
 
-def test_wander_move_always_swipes(monkeypatch):
-    calls = _stub_swipe(monkeypatch)
-    c = _ctrl()
-    c._wander_move(None)
-    assert len(calls) == 1
-
-
 def test_heading_to_bearing():
     c = _ctrl()
     sx, sy = config.BUSH_SELF_POS

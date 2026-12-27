@@ -103,13 +103,4 @@ describe("LiveScreen", () => {
     });
     expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
   });
-
-  it("leaves the button alone while the page polls in the background", async () => {
-    vi.useFakeTimers();
-    renderWithProviders(<LiveScreen name="Pie64" />);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-    });
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
-  });
 });

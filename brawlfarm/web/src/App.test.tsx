@@ -85,6 +85,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   closeEvents();
   setEventSourceFactory(null);
   closeAlertsDrawer();
@@ -146,6 +147,8 @@ describe("App", () => {
   });
 
   it("leaves the theme to the operating system when the setting says system", async () => {
+    // Start from an applied theme, or "undefined" is true before the setting is read.
+    document.documentElement.dataset.theme = "dark";
     stubApi("system");
     render(<App />);
     await waitFor(() => {
@@ -195,7 +198,6 @@ describe("App", () => {
       await vi.advanceTimersByTimeAsync(250);
     });
     expect(calls.filter((call) => call.url === "/api/instances")).toHaveLength(2);
-    vi.useRealTimers();
   });
 
   it("refetches the alerts when an alert event arrives", async () => {

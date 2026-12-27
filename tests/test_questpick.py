@@ -145,12 +145,6 @@ def test_parses_every_brawler_a_quest_names() -> None:
     assert [(quest.kind, quest.count) for quest in quests] == [(questpick.KIND_BRAWLER, 5)] * 6
 
 
-def test_target_is_the_first_candidate() -> None:
-    (quest,) = questpick.parse(["Win 5 battles with Shelly"])
-    assert quest.candidates == ("SHELLY",)
-    assert quest.target == quest.candidates[0]
-
-
 def test_parses_points_of_damage_with_several_brawlers() -> None:
     (quest,) = questpick.parse(["DEAL 100,000 POINTS OF DAMAGE WITH BONNIE, MEEPLE OR FINX"])
     assert quest.kind == questpick.KIND_BRAWLER

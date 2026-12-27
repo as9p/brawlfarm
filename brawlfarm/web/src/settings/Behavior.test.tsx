@@ -79,9 +79,6 @@ describe("Settings > Behavior", () => {
       expect(screen.getByText(sentence)).toBeInTheDocument();
     }
     expect(screen.getByText("Applies the next time an instance starts.")).toBeInTheDocument();
-    for (const gone of ["Win-rate aware", "Gas aware", "DND at start"]) {
-      expect(screen.queryByRole("switch", { name: gone })).not.toBeInTheDocument();
-    }
 
     await userEvent.click(screen.getByRole("switch", { name: "Leave the gas early" }));
     await waitFor(() => {

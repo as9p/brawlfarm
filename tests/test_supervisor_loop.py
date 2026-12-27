@@ -636,12 +636,15 @@ async def test_run_forever_ticks_and_shuts_down(sup, world) -> None:
 
     sup.interval_s = 0.05
     task = asyncio.create_task(sup.run_forever())
-    await asyncio.sleep(0.2)
+    for _ in range(1000):  # two ticks with no poke: the interval alone brings the next one
+        if world.pings >= 2:
+            break
+        await asyncio.sleep(0.01)
     sup.poke()
     await asyncio.sleep(0.05)
     sup.request_shutdown()
-    await asyncio.wait_for(task, 2)
-    assert world.launches  # at least one tick ran
+    await asyncio.wait_for(task, 10)
+    assert world.pings >= 2 and world.launches
 
 
 def test_every_completed_tick_pings_healthchecks(sup, world) -> None:

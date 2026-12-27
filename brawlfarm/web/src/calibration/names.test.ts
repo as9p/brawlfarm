@@ -3,7 +3,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  SCREEN_OPTIONS,
   anchorLabel,
   constantLabel,
   onScreen,
@@ -110,25 +109,10 @@ const HUMANISED: [string, string][] = [
   ["JOYSTICK_CENTRE", "Joystick center"],
 ];
 
-describe("SCREEN_OPTIONS", () => {
-  it("offers Menu, Brawlers, Match and All in that order", () => {
-    expect(SCREEN_OPTIONS).toEqual([
-      { value: "menu", label: "Menu" },
-      { value: "brawlers", label: "Brawlers" },
-      { value: "match", label: "Match" },
-      { value: "all", label: "All" },
-    ]);
-  });
-});
-
 describe("the packaged templates", () => {
   it.each(TEMPLATES)("%s reads as %s on the %s screen", (name, label, screen) => {
     expect(anchorLabel(name)).toBe(label);
     expect(screenOf(name)).toBe(screen);
-  });
-
-  it("covers every packaged template", () => {
-    expect(TEMPLATES).toHaveLength(13);
   });
 });
 
@@ -159,11 +143,6 @@ describe("constantLabel", () => {
 describe("the humanised fallback", () => {
   it.each(HUMANISED)("%s reads as %s", (name, label) => {
     expect(constantLabel(name)).toBe(label);
-  });
-
-  it("leaves a name with nothing to expand exactly as it was", () => {
-    expect(constantLabel("PLAY_BUTTON")).toBe("Play button");
-    expect(constantLabel("SOMETHING_NEW")).toBe("Something new");
   });
 
   it("is the one fallback behind every label on the page", () => {

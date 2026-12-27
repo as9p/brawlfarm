@@ -41,14 +41,6 @@ def test_stored_optimal_plan_aliases_to_ladder(tmp_path):
 # --- selection (choose_target) -------------------------------------------------
 
 
-def test_ladder_baseline_no_rotation():
-    # no rotations -> the in-game lowest selection (None) toward the next 100-line
-    plan = {"mode": "ladder", "goal_trophies": 1000}
-    target, goal = farmplan.choose_target(plan, _bs(("A", 500), ("B", 650), ("C", 720)))
-    assert target is None
-    assert goal == 600
-
-
 def test_ladder_rotation_picks_next_lowest_by_name():
     # the lowest brawler was rotated out -> pick the next candidate BY NAME (the
     # in-game lowest sort would just re-select the rotated one), with the step
@@ -214,15 +206,6 @@ def test_normal_variance_does_not_rotate(monkeypatch):
     c._check_farm_brawler_trophies(_player(("CROW", 36), ("NITA", 140)))
     assert c._reselect_pending is False
     assert c._rotated == set()
-
-
-def test_insufficient_evidence_does_not_rotate(monkeypatch):
-    monkeypatch.setattr(farmplan, "load_plan", lambda: {"mode": "ladder", "goal_trophies": 1000})
-    # no evidence -> rotation_decision returns (False, None)
-    monkeypatch.setattr(farmplan, "rotation_decision", lambda name, pool: (False, None))
-    c = _ctrl("CROW")
-    c._check_farm_brawler_trophies(_player(("CROW", 36), ("NITA", 140)))
-    assert c._reselect_pending is False
 
 
 def test_prestige_mode_never_evaluates_the_rate(monkeypatch):

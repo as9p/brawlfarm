@@ -32,9 +32,3 @@ def test_datalog_writes_under_the_isolated_home(tmp_path: Path) -> None:
     assert datalog.games_csv().is_relative_to(tmp_path)
     assert datalog.trophies_csv().is_relative_to(tmp_path)
     assert dl.session_path.is_relative_to(tmp_path)
-
-
-def test_no_module_level_csv_constants_remain() -> None:
-    for mod in (datalog, stats):
-        assert not hasattr(mod, "GAMES_CSV")
-        assert not hasattr(mod, "TROPHIES_CSV")

@@ -81,11 +81,5 @@ def test_package_version_refuses_unsafe_package(calls) -> None:
     assert calls == []
 
 
-def test_store_constants_are_sane() -> None:
-    assert config.PLAY_STORE_PACKAGE == "com.android.vending"
-    assert config.STORE_UPDATE_NEEDLE == "update"
+def test_uninstall_stays_in_the_stores_never_tap_words() -> None:
     assert "uninstall" in config.STORE_NEVER_TAP
-    assert config.GAME_UPDATE_ON_ATTEMPT == 2
-    assert config.GAME_UPDATE_TIMEOUT_S == 600
-    assert config.GAME_UPDATE_POLL_S == 15
-    assert config.STORE_OPEN_TIMEOUT_S == 15

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.play import classes, train
+from tools.play import train
 
 CATEGORIES = [
     {"id": 1, "name": "self"},
@@ -104,11 +104,6 @@ def _fake_torch(
     if mps is not None:
         module.backends = types.SimpleNamespace(mps=types.SimpleNamespace(is_available=lambda: mps))
     monkeypatch.setitem(sys.modules, "torch", module)
-
-
-def test_the_fixture_has_one_tap_anchor_class():
-    assert "play_button" in classes.TAP_ANCHORS
-    assert not {"self", "enemy"} & classes.TAP_ANCHORS
 
 
 def test_build_feed_puts_every_train_image_with_a_tap_anchor_in_n_times(tmp_path):

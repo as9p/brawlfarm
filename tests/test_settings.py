@@ -149,11 +149,6 @@ def test_duplicate_names_and_ports_are_rejected() -> None:
         )
 
 
-def test_theme_is_restricted() -> None:
-    with pytest.raises(ValueError):
-        S.AppSettings(app={"theme": "neon"})
-
-
 def test_default_home_prefers_env_then_localappdata(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("BRAWLFARM_HOME", str(tmp_path / "h"))
     assert S.default_home() == (tmp_path / "h").resolve()

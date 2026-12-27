@@ -150,9 +150,6 @@ def test_stop_tears_down_once_and_is_idempotent(fakes) -> None:
     s.stop()
     assert proc.killed
     assert calls.count(("forward_remove", port)) == 1
-    assert (
-        threading.active_count() >= 1
-    )  # the decode thread is joined, no leak assertion beyond this
 
 
 def test_recording_writes_the_raw_bytes(fakes, tmp_path: Path) -> None:

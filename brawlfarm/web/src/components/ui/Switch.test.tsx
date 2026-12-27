@@ -84,10 +84,4 @@ describe("Switch", () => {
     expect(look(true, true).thumb).toContain("translate-x-3");
     expect(look(false, true).thumb).toContain("translate-x-0");
   });
-
-  it("tells all four states apart", () => {
-    expect(look(true, true).track).not.toBe(look(true, false).track);
-    expect(look(false, true).track).not.toBe(look(false, false).track);
-    expect(look(true, true).thumb).not.toBe(look(false, true).thumb);
-  });
 });

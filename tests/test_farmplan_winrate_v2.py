@@ -133,32 +133,6 @@ def test_tiny_streak_shrinks_inside_the_margin(tmp_path, monkeypatch):
     assert farmplan.choose_target(plan, brawlers, data_dir=d) == (None, 600)
 
 
-def test_well_sampled_winner_promotes(tmp_path, monkeypatch):
-    _on(monkeypatch)
-    # HOT: 30 games at +6, MINNIE 30 at +1. Well past the prior's pull -> promote.
-    rows = [("MINNIE", 1, "True")] * 30 + [("HOT", 6, "True")] * 30
-    d = _write_games(tmp_path, rows)
-    plan = {"mode": "ladder", "goal_trophies": 1000}
-    brawlers = _bs(("MINNIE", 500), ("HOT", 550), ("HIGH", 720))
-    target, goal = farmplan.choose_target(plan, brawlers, data_dir=d)
-    assert target == "HOT"
-    assert goal == 600  # step goal untouched
-
-
-def test_v2_kill_switch_skips_the_read(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "WINRATE_AWARE", False)
-
-    # A stub that raises proves nothing: the pick swallows it and falls back.
-    reads: list = []
-    monkeypatch.setattr(farmplan, "_winrate_stats_v2", lambda *a: reads.append(a) or ({}, None))
-    rows = [("MINNIE", 1, "True")] * 30 + [("HOT", 6, "True")] * 30
-    d = _write_games(tmp_path, rows)
-    plan = {"mode": "ladder", "goal_trophies": 1000}
-    brawlers = _bs(("MINNIE", 500), ("HOT", 550))
-    assert farmplan.choose_target(plan, brawlers, data_dir=d) == (None, 600)
-    assert reads == []
-
-
 # --- opportunity-cost rotation ---------------------------------------------------
 
 

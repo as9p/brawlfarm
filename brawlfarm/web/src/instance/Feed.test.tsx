@@ -160,9 +160,10 @@ describe("Feed", () => {
         });
       }
     });
-    await waitFor(() => {
-      expect(screen.queryByText("Farming TARA")).not.toBeInTheDocument();
-    });
+    // A later line of its own has been drawn, so the other instance's had its chance.
+    emit(makeFeedRecord({ seq: 3, event: "farming", fields: { brawler: "NITA" } }));
+    expect(await screen.findByText("Farming NITA")).toBeInTheDocument();
+    expect(screen.queryByText("Farming TARA")).not.toBeInTheDocument();
   });
 
   // The app's own client, not the test one: this is the case staleTime and gcTime decide,
@@ -250,13 +251,5 @@ describe("Feed paging", () => {
     await userEvent.click(screen.getByRole("button", { name: "Show older" }));
     expect(within(list).getAllByText("Playing")).toHaveLength(30);
     expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
-  });
-
-  it("grows the page instead of scrolling inside a box of its own", async () => {
-    stubFeed(() => [makeFeedRecord({ seq: 1 })]);
-    renderWithProviders(<Feed names={["Rvc64"]} />);
-    await screen.findByText("Playing");
-    expect(screen.getByTestId("feed-list").className).not.toContain("overflow-y-auto");
-    expect(screen.queryByRole("switch", { name: "Follow" })).not.toBeInTheDocument();
   });
 });

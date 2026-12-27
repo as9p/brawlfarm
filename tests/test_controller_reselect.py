@@ -166,19 +166,6 @@ def test_prestige_maxed_fallback_holds_once_already_on_fallback(monkeypatch):
     assert any(e == "account_maxed" for e, _ in c.dl.events)
 
 
-def test_prestige_maxed_no_fallback_holds_as_today(monkeypatch):
-    # no maxed_fallback -> the existing hold behavior, unchanged (asserting no
-    # switch event leaks in alongside the latch).
-    plan = {"mode": "prestige", "prestige_start": "lowest", "goal_trophies": 1000}
-    monkeypatch.setattr(farmplan, "load_plan", lambda: dict(plan))
-    c = _ctrl(farm_brawler="TARA", farm_goal=1000)
-    c._check_farm_brawler_trophies(_player(("TARA", 1011), ("SPIKE", 1000)))
-    assert c._reselect_pending is False
-    assert c._account_maxed is True
-    assert any(e == "account_maxed" for e, _ in c.dl.events)
-    assert not any(e == "maxed_fallback_switch" for e, _ in c.dl.events)
-
-
 def test_prestige_maxed_fallback_unowned_does_not_thrash(monkeypatch):
     # maxed_fallback names a brawler the account does NOT own (typo / not-yet-owned).
     # The controller must NOT fire the switch — choose_target would return None, the

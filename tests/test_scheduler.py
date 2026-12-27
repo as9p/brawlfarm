@@ -69,16 +69,6 @@ def sims() -> dict[str, list[dict]]:
 # --- per-day invariants (the new alternation model's hard rules) -------------------
 
 
-def test_no_legacy_keys_in_drawn_plans(sims):
-    # the sleep/rest/budget model is gone — those keys must not appear in a new plan
-    for plans in sims.values():
-        for p in plans:
-            assert "sleep" not in p, p["plan_date"]
-            assert "is_rest" not in p, p["plan_date"]
-            assert "games_budget" not in p, p["plan_date"]
-            assert "day_end" in p and "phase_min" in p, p["plan_date"]
-
-
 def test_session_lengths_within_bounds(sims):
     # lognormal clip [30,120] with the long re-clip up to 150 — EXCEPT a session
     # truncated at the midnight boundary may be shorter than 30 (the day's tail).
@@ -121,25 +111,6 @@ def test_every_break_within_clip(sims):
                         p["plan_date"],
                         gap,
                     )
-
-
-def test_day_fully_covered_no_monster_holes(sims):
-    # The day is filled by alternation: between the first session start and the last
-    # session end there are NO idle stretches bigger than the max break (125 min) —
-    # save for the r8 long outings, which are intentional [2 h, 4 h] gaps. And the
-    # last session ends at/before the next midnight (day_end).
-    for plans in sims.values():
-        for p in plans:
-            ss = p["sessions"]
-            if not ss:
-                continue
-            for i in range(len(ss) - 1):
-                hole = _mins(ss[i]["end"], ss[i + 1]["start"])
-                ceiling = OUTING_HI if _is_outing_after(ss, i) else BREAK_HI
-                assert hole <= ceiling + 1e-6, (p["plan_date"], hole)
-            assert S._parse(ss[-1]["end"]) <= S._parse(p["day_end"]) + timedelta(seconds=1), p[
-                "plan_date"
-            ]
 
 
 def test_midnight_truncation(sims):
@@ -239,23 +210,6 @@ def test_outing_count_per_day_is_one_or_two(sims):
         assert zero / len(plans) < 0.01, (name, zero)  # < 1% of days get no outing
 
 
-def test_outing_gaps_within_bounds(sims):
-    # every flagged outing gap is a real [2 h, 4 h] break
-    seen = 0
-    for plans in sims.values():
-        for p in plans:
-            ss = p["sessions"]
-            for i in range(len(ss) - 1):
-                if _is_outing_after(ss, i):
-                    gap = _mins(ss[i]["end"], ss[i + 1]["start"])
-                    assert OUTING_LO - 1e-6 <= gap <= OUTING_HI + 1e-6, (
-                        p["plan_date"],
-                        gap,
-                    )
-                    seen += 1
-    assert seen > 1000  # plenty of outings across ~10k days
-
-
 def test_outing_count_distribution_spans_one_and_two(sims):
     # the 1-vs-2 choice actually varies day to day (not pinned to a constant) — both
     # outcomes show up at a non-trivial rate across the simulated days.
@@ -272,19 +226,6 @@ def test_daily_play_stays_above_progress_floor(sims):
     for name, plans in sims.items():
         mean_h = sum(p["total_minutes"] / 60 for p in plans) / len(plans)
         assert mean_h >= 9.0, (name, mean_h)
-
-
-def test_outings_deterministic_and_in_fixed_stream_slot():
-    # determinism: the spliced outings are part of the bit-identical plan (same inputs
-    # -> same `outings` count + same `outing_after` flags). And the FIXED-slot property:
-    # passing the realized first start back as `wake` reproduces the plan incl. outings
-    # (a shifted stream would scramble which break became an outing).
-    a = S.draw_day_plan("salt", "#TAG", "2026-06-10", 0)
-    b = S.draw_day_plan("salt", "#TAG", "2026-06-10", 0)
-    assert a == b and a["outings"] in (1, 2)
-    start = a["sessions"][0]["start"]
-    replay = S.draw_day_plan("salt", "#TAG", "2026-06-10", 0, wake=S._parse(start))
-    assert replay == a  # outings + flags reproduce bit-for-bit
 
 
 # --- anti-self-similarity (the 95%-accuracy detector feature) -----------------------

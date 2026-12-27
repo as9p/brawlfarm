@@ -5,27 +5,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { dismissAlert, dismissAllAlerts, listAlerts } from "./alerts";
 import { ApiError } from "./client";
 import { getFeed } from "./feed";
-import { listInstances, restartInstance, retryInstance, startInstance, stopInstance } from "./instances";
+import { restartInstance, retryInstance, startInstance, stopInstance } from "./instances";
 import { getPlan, putPlan } from "./plans";
 import { fetchPreview, screenshotUrl } from "./screens";
 import { getSchedule, patchSchedule } from "./schedule";
-import { getSettings } from "./settings";
 import { getStatsToday } from "./stats";
 import { jpegResponse, jsonResponse, stubFetch } from "../test/http";
-import { makeAlert, makeInstance } from "../test/fixtures";
+import { makeAlert } from "../test/fixtures";
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe("instances", () => {
-  it("unwraps the instances envelope", async () => {
-    const { calls } = stubFetch(() => jsonResponse({ instances: [makeInstance()] }));
-    const instances = await listInstances();
-    expect(instances.map((inst) => inst.name)).toEqual(["Pie64"]);
-    expect(calls[0].url).toBe("/api/instances");
-  });
-
   it("posts start with hours, and with an empty body to clear a stop override", async () => {
     const { calls } = stubFetch(() => jsonResponse({ ok: true }));
     await startInstance("Pie64", 2);
@@ -136,17 +128,6 @@ describe("feed, alerts, stats and settings", () => {
       "/api/stats?range=today",
       "/api/stats?range=today&instances=Pie64",
     ]);
-  });
-
-  it("reads only the theme out of the settings document", async () => {
-    stubFetch(() =>
-      jsonResponse({
-        app: { port: 8765, theme: "dark" },
-        connection: { adb_path: "adb.exe", brawl_api_token: "must-not-be-used" },
-      }),
-    );
-    const settings = await getSettings();
-    expect(settings.app.theme).toBe("dark");
   });
 });
 

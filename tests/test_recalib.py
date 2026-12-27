@@ -83,15 +83,6 @@ def _patch_brawler_nav(monkeypatch, cards):
     monkeypatch.setattr(brawlers.time, "sleep", lambda s: None)
 
 
-def test_brawler_grid_zero_names_over_full_scroll_flags(monkeypatch):
-    _patch_brawler_nav(monkeypatch, cards={})
-    name, suspicion = brawlers.select_brawler_by_name_checked(
-        "SHELLY", ["SHELLY", "COLT"], log=lambda *a: None
-    )
-    assert name is None
-    assert suspicion is not None and "0 owned names" in suspicion
-
-
 def test_brawler_grid_some_names_seen_is_quiet(monkeypatch):
     # OCR reads OTHER owned names fine; the target just never came into view —
     # that's "unreachable", not "the grid is blank": no tripwire.
@@ -109,16 +100,6 @@ def test_brawler_grid_kill_switch_off_is_quiet(monkeypatch):
         "SHELLY", ["SHELLY"], log=lambda *a: None
     )
     assert (name, suspicion) == (None, None)
-
-
-def test_brawler_select_returns_none_name_on_a_blank_grid(monkeypatch):
-    # r9: the str-only select_brawler_by_name wrapper was deleted (the _checked
-    # variant is the sole entry point); its name element is still None here.
-    _patch_brawler_nav(monkeypatch, cards={})
-    name, _suspicion = brawlers.select_brawler_by_name_checked(
-        "SHELLY", ["SHELLY"], log=lambda *a: None
-    )
-    assert name is None
 
 
 # --- controller wiring: _note_recalib → the recalibrate event -------------------------

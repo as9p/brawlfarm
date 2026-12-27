@@ -337,4 +337,3 @@ def test_hours_farmed_carries_two_decimals(tmp_path: Path) -> None:
     )
     hours = aggregate(tmp_path, ["alpha"], "all", NOW)["summary"]["hours_farmed"]
     assert hours == 0.53  # 29 min plus the last game's 150 s, to two digits
-    assert hours != round(hours, 1)

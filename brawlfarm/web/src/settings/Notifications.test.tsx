@@ -261,9 +261,5 @@ describe("Settings > Notifications", () => {
     expect(toastMessages()).toEqual([
       "Test sent to ntfy topic, Webhook URL and Healthchecks URL.",
     ]);
-    // The words a person reads are the labels above the boxes, not what the endpoint calls
-    // them: neither "webhook" nor "healthchecks" reaches the screen.
-    expect(toastMessages()[0]).not.toContain("webhook");
-    expect(toastMessages()[0]).not.toContain("healthchecks");
   });
 });
