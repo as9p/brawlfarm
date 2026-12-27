@@ -234,10 +234,9 @@ def frame_signature(screen: np.ndarray) -> int:
 #
 # Template matching only answers "is this exact button here?". OCR reads the
 # actual text/numbers, which templates can't: live trophy totals, the matchmaking
-# "N/12" count, "Teams left: N", and a new account's player tag (for multi-account
-# onboarding). Backed by RapidOCR (onnxruntime) — pure-pip, no system install. The
-# engine is built lazily on first use (loading the models takes ~1s) so importing
-# this module stays cheap.
+# "N/12" count and "Teams left: N". Backed by RapidOCR (onnxruntime) — pure-pip, no
+# system install. The engine is built lazily on first use (loading the models takes
+# ~1s) so importing this module stays cheap.
 
 _ocr_engine = None
 

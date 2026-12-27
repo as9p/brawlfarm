@@ -348,23 +348,6 @@ def tap_hold(x: int, y: int, duration_ms: int = 4500) -> None:
     swipe(x, y, x, y, duration_ms)
 
 
-def input_text(text: str) -> None:
-    """Type ``text`` into the currently-focused field (Supercell ID email / code
-    entry — the login form is rendered in-game, so there's no Android EditText
-    shortcut). Uses the plain `adb shell input text` path: onboarding types once,
-    so the JVM-per-call cost doesn't matter. Spaces become %s per input's syntax.
-
-    SECURITY: `adb shell` re-evaluates its arguments through the DEVICE-side shell,
-    so metacharacters (;, $(), backticks, quotes) in user-supplied text would
-    execute there — the injection vector in the legacy planning note "multi-user
-    security" (not ported). Whitelist-gate instead of escaping; callers still
-    validate semantics (email shape, 6-digit code) on top of this."""
-    s = str(text)
-    if not re.fullmatch(r"[A-Za-z0-9@._%+\- ]+", s):
-        raise ValueError(f"input_text refused {s!r}: characters outside the safe set")
-    _run(["-s", config.ADB_SERIAL, "shell", "input", "text", s.replace(" ", "%s")])
-
-
 def keyevent(code: int) -> None:
     """Send an Android key event (e.g. 3 = HOME, 4 = BACK)."""
     _run(["-s", config.ADB_SERIAL, "shell", "input", "keyevent", str(int(code))])

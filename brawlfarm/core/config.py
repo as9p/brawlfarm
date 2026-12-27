@@ -25,7 +25,6 @@ TEMPLATES_DIR = PACKAGE_DIR / "templates"
 
 HOME_DIR = Path(os.environ.get("BRAWLFARM_HOME", "") or Path.cwd()).resolve()
 CAPTURES_DIR = HOME_DIR / "captures"
-ONBOARD_SHOTS_DIR = CAPTURES_DIR / "onboard"  # step-by-step evidence screenshots
 # Data dir is env-overridable so concurrent workers on different instances write to
 # separate folders (one shared games.csv would race and corrupt). Pairs with
 # BRAWL_ADB_PORT and BRAWL_PLAYER_TAG for multi-instance runs.
@@ -35,10 +34,9 @@ DATA_DIR = HOME_DIR / os.environ.get("BRAWL_DATA_DIR", "data")
 def set_home(home: Path) -> None:
     """Point every home-derived path at ``home`` (resolved). DATA_DIR keeps honouring
     BRAWL_DATA_DIR so a worker process still lands in its own instance folder."""
-    global HOME_DIR, CAPTURES_DIR, ONBOARD_SHOTS_DIR, DATA_DIR
+    global HOME_DIR, CAPTURES_DIR, DATA_DIR
     HOME_DIR = Path(home).resolve()
     CAPTURES_DIR = HOME_DIR / "captures"
-    ONBOARD_SHOTS_DIR = CAPTURES_DIR / "onboard"
     DATA_DIR = HOME_DIR / os.environ.get("BRAWL_DATA_DIR", "data")
     global CALIBRATION_FILE, CALIBRATION
     CALIBRATION_FILE = HOME_DIR / "calibration" / "calibration.toml"
