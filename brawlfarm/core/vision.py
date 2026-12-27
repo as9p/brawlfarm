@@ -13,7 +13,6 @@ Each Match carries the center point, so the bot can tap it directly.
 
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -259,23 +258,26 @@ def _crop(screen: np.ndarray, region: tuple | None) -> np.ndarray:
     return screen[y1:y2, x1:x2]
 
 
-# One OCR pass costs 100 ms and more, and an UNKNOWN frame asks for four or five of them,
-# some twice over the same region. The last few crops and their lines are kept: the same
-# pixels at the same scale read the same, so a screen that stands still is read once.
-_OCR_KEEP = 8
-_ocr_recent: deque[tuple[object, float, np.ndarray, list]] = deque(maxlen=_OCR_KEEP)
+# Per-frame OCR cache, like _gray_cache: an UNKNOWN frame asks for four or five regions, some
+# twice for two words. Only within one frame, on purpose: the stuck-screen ladders count
+# attempts, so a read skipped on a NEW frame that looks the same would force-stop sooner.
+_ocr_cache: tuple[np.ndarray, object, dict[tuple, list]] | None = None  # (frame, engine, lines)
 
 
-def _ocr(crop: np.ndarray, scale: float) -> list:
-    """RapidOCR's [box, text, confidence] lines for one crop, boxes in scaled-crop
+def _ocr(screen: np.ndarray, region: tuple | None, scale: float) -> list:
+    """RapidOCR's [box, text, confidence] lines for one region, boxes in scaled-crop
     coordinates. The list is shared between callers: read it, never change it."""
-    if crop.size == 0:
+    global _ocr_cache
+    img = _crop(screen, region)
+    if img.size == 0:
         return []
     engine = _get_ocr()
-    for used, at, seen, lines in tuple(_ocr_recent):  # a tuple: another thread may add
-        if used is engine and at == scale and np.array_equal(seen, crop):
-            return lines
-    img = crop
+    cache = _ocr_cache
+    if cache is None or cache[0] is not screen or cache[1] is not engine:
+        cache = _ocr_cache = (screen, engine, {})
+    kept = cache[2]
+    if (region, scale) in kept:
+        return kept[region, scale]
     if scale and scale != 1.0:
         img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
     # Our frames are BGR (cv2), but RapidOCR's detector normalizes with RGB
@@ -284,9 +286,7 @@ def _ocr(crop: np.ndarray, scale: float) -> list:
     # colored HUD text — so convert first.
     if img.ndim == 3 and img.shape[2] == 3:
         img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-    lines = engine(img)[0] or []
-    # A copy: a view would keep its whole 4 MB frame alive.
-    _ocr_recent.append((engine, scale, crop.copy(), lines))
+    kept[region, scale] = lines = engine(img)[0] or []
     return lines
 
 
@@ -300,7 +300,7 @@ def read_lines(
     by `scale` first — that noticeably improves recognition on tiny labels.
     """
     # RapidOCR returns [box, text, confidence] per line.
-    return [(line[1], float(line[2])) for line in _ocr(_crop(screen, region), scale)]
+    return [(line[1], float(line[2])) for line in _ocr(screen, region, scale)]
 
 
 def read_lines_boxes(
@@ -310,7 +310,7 @@ def read_lines_boxes(
     FULL-FRAME coordinates: [(text, confidence, (cx, cy)), ...]. Used when a whole
     screen of labels must be located in one OCR pass (e.g. every brawler-card name on
     the BRAWLERS grid) — calling find_text per needle would re-run OCR N times."""
-    result = _ocr(_crop(screen, region), scale)
+    result = _ocr(screen, region, scale)
     ox, oy = (region[0], region[1]) if region else (0, 0)
     out = []
     for box, text, conf in result:
@@ -343,7 +343,7 @@ def find_text(
     events rotate, so a hard-coded coordinate breaks at the next rotation — but
     `find_text(screen, "SHOWDOWN")` finds the card wherever it landed.
     """
-    result = _ocr(_crop(screen, region), scale)
+    result = _ocr(screen, region, scale)
     ox, oy = (region[0], region[1]) if region else (0, 0)
     needle = needle.lower()
     for box, text, _conf in result:  # box = 4 corner points in scaled-crop coords
