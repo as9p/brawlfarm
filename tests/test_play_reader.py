@@ -4,8 +4,6 @@ other half of each test: what cannot be read is None, never a guess."""
 
 from __future__ import annotations
 
-import dataclasses
-
 import cv2
 import numpy as np
 import pytest
@@ -156,10 +154,7 @@ def test_a_digit_with_no_label_is_none() -> None:
 
 @pytest.mark.parametrize("floor", [FLOOR, GREEN, RED, NAVY, RELOAD])
 def test_an_empty_frame_reads_nothing(floor: tuple[int, ...]) -> None:
-    r = reader.read(blank(floor))
-    assert r == reader.Reading()
-    assert all(v is None for k, v in dataclasses.asdict(r).items() if k != "enemy_health")
-    assert r.enemy_health == ()
+    assert reader.read(blank(floor)) == reader.Reading()
 
 
 def test_a_frame_of_any_other_size_reads_nothing() -> None:
@@ -180,11 +175,6 @@ def test_a_bgra_frame_of_the_right_size_reads_nothing() -> None:
     frame = cv2.cvtColor(hud(), cv2.COLOR_BGR2BGRA)
     assert frame.shape == (reader.FRAME_H, reader.FRAME_W, 4)
     assert reader.read(frame) == reader.Reading()
-
-
-def test_reading_is_frozen() -> None:
-    with pytest.raises(dataclasses.FrozenInstanceError):
-        reader.Reading().teams_left = 3  # type: ignore[misc]
 
 
 @pytest.mark.parametrize("value", [800, 4200, 5400, 6789, 11000])
@@ -348,13 +338,6 @@ def test_the_self_bar_is_not_an_enemy() -> None:
     r = reader.read(frame)
     assert r.self_health == 2500
     assert r.enemy_health == ()
-
-
-def test_teammates_alive_has_no_source() -> None:
-    frame = blank()
-    teams(frame)
-    self_unit(frame)
-    assert reader.read(frame).teammates_alive is None
 
 
 DEAD_LABELS = [

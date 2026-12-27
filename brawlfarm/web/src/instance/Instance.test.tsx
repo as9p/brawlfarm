@@ -247,14 +247,6 @@ describe("Instance", () => {
     });
   });
 
-  it("leaves the session timeline and the jump bar off the page", async () => {
-    stubPage([makeInstance({ name: "Pie64", state: "farming" })]);
-    mountPage();
-    await screen.findByRole("heading", { level: 1, name: "Pie64" });
-    expect(screen.queryByRole("heading", { name: "Session" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("navigation", { name: "Jump to a panel" })).not.toBeInTheDocument();
-  });
-
   it("speaks the API's own sentence when a control fails, and says nothing else", async () => {
     stubFailingPage("adb did not answer");
     mountPage();

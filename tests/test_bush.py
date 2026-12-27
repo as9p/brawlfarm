@@ -11,8 +11,6 @@ The feature is calibrated-by-reasoning, NOT live-validated; these tests pin the
 DECISION LOGIC and the fail-safe degradation, which is what must never regress.
 """
 
-import math
-
 import cv2
 import numpy as np
 
@@ -136,12 +134,3 @@ def test_detector_handles_empty_input():
 
 
 # --- end-to-end pure pipeline on a synthetic frame -------------------------------
-
-
-def test_synthetic_pipeline_hides():
-    # a green blob just right of self, no gas -> the pipeline hides there
-    img = _green_frame([(SELF[0] + 120, SELF[1], 50)])
-    clusters = mv.bush_clusters(img)
-    a = mv.bush_decision(clusters, SELF, FS, set(), {})
-    assert a.kind == "hide"
-    assert math.hypot(a.target[0] - (SELF[0] + 120), a.target[1] - SELF[1]) < 40

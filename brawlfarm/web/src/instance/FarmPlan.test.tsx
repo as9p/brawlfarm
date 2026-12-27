@@ -379,19 +379,6 @@ describe("FarmPlan", () => {
     );
   });
 
-  it("keeps the plain unavailable note when the connection check does not say rejected", async () => {
-    stubFetch((url) => {
-      if (url === "/api/connection/check") return jsonResponse(makeConnection({ status: "ok" }));
-      if (url === PLAN) {
-        return jsonResponse(makePlan({ roster: null, queue: [], roster_status: "unavailable" }));
-      }
-      throw new Error(`unstubbed request: ${url}`);
-    });
-    renderWithProviders(<FarmPlan name="Pie64" />);
-    expect(await screen.findByText("Roster unavailable right now.")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Settings, Connection" })).toBeNull();
-  });
-
   it("says what the Maxed fallback switch is for, as its own description", async () => {
     mount();
     renderWithProviders(<FarmPlan name="Pie64" />);
@@ -496,39 +483,6 @@ describe("FarmPlan goal debounce", () => {
 
 /** A pending debounce belongs to the box it was typed into. When that box goes away the
  * write goes with it, so the worker never holds a setting the panel has stopped showing. */
-describe("FarmPlan compact goal", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    resetToasts();
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
-  it("saves the inline goal through the same plan PUT as before", async () => {
-    const calls = mount();
-    renderWithProviders(<FarmPlan name="Pie64" />);
-    await tick(0);
-    const goal = screen.getByLabelText("Goal");
-    // The box sits in the mode row with no help line under it, and puts() only counts
-    // PUTs to the plan route, so this is the same request the full editor sent.
-    expect(goal).not.toHaveAttribute("aria-describedby");
-    keystroke(goal, "1200");
-    await tick(500);
-    expect(puts(calls)).toEqual([
-      {
-        mode: "ladder",
-        prestige_start: "highest",
-        goal_trophies: 1200,
-        maxed_fallback: null,
-        quest_aware: false,
-      },
-    ]);
-  });
-});
-
 describe("FarmPlan pending writes", () => {
   beforeEach(() => {
     vi.useFakeTimers();

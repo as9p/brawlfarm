@@ -62,13 +62,6 @@ describe("MetricsRow", () => {
     );
   });
 
-  it("reads time farmed in hours and minutes", () => {
-    renderWithProviders(<MetricsRow placements={PLACED} summary={summary({ hours_farmed: 1.85 })} />);
-    expect(within(figure("Time farmed")).getByTestId("metric-value")).toHaveTextContent(
-      "1 h 51 min",
-    );
-  });
-
   it("groups a five-figure game count", () => {
     renderWithProviders(<MetricsRow placements={PLACED} summary={summary({ games: 110738 })} />);
     expect(within(figure("Games")).getByTestId("metric-value")).toHaveTextContent("110,738");

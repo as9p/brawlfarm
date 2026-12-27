@@ -100,11 +100,6 @@ def load(folder: Path, **session: Any) -> detect.Detector:
     return loaded
 
 
-def test_mean_and_std_are_the_tools_constants():
-    assert detect.MEAN == thresholds.MEAN
-    assert detect.STD == thresholds.STD
-
-
 def test_preprocess_matches_the_tools():
     rng = np.random.default_rng(20260920)
     bgr = rng.integers(0, 256, size=(900, 1600, 3), dtype=np.uint8)

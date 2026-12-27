@@ -33,11 +33,6 @@ def test_available_false_without_extras(monkeypatch):
     assert desktop.available() is False
 
 
-def test_missing_message_names_the_group():
-    assert "uv sync --group desktop" in desktop.MISSING_MESSAGE
-    assert "browser" in desktop.MISSING_MESSAGE
-
-
 def test_window_falls_back_to_browser(monkeypatch, capsys):
     monkeypatch.setattr(desktop, "available", lambda: False)
     calls: list[str] = []

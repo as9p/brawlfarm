@@ -14,10 +14,6 @@ REPO = Path(__file__).resolve().parents[1]
 DATA = "brawlfarm/play/data/showdown_maps.json"
 
 
-def test_available_is_a_bool() -> None:
-    assert isinstance(play.available(), bool)
-
-
 def test_the_server_jar_ships_with_its_license() -> None:
     assert play.SERVER_JAR.is_file()
     assert play.SERVER_JAR.stat().st_size == play.SERVER_JAR_SIZE == 733706

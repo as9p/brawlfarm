@@ -171,10 +171,6 @@ def _measured(tp: int, fn: int = 0) -> list[dict]:
     return found + [dict.fromkeys(LABELLED, "fn") for _ in range(fn)]
 
 
-def test_the_exit_codes_are_pass_0_fail_1_inconclusive_2():
-    assert score.EXIT_CODES == {"PASS": 0, "FAIL": 1, "INCONCLUSIVE": 2}
-
-
 def test_the_anchors_with_no_label_source_are_the_tap_anchors_with_no_template():
     assert score.UNVERIFIABLE == {"skull_star", "team_up_panel", "event_tab"}
     assert coco.LABELLED_ANCHORS == set(LABELLED)

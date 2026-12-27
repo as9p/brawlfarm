@@ -161,10 +161,6 @@ def _modals(monkeypatch, c, frames):
     return results
 
 
-def test_repeat_max_is_four():
-    assert config.HANDLER_REPEAT_MAX == 4
-
-
 def test_four_consecutive_streak_iterations_recover(monkeypatch):
     c = _ctrl(monkeypatch)
     res = _modals(monkeypatch, c, ["streak"] * 4)

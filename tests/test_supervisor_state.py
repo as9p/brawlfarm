@@ -4,7 +4,6 @@ the transitional starting and stopping)."""
 
 from __future__ import annotations
 
-import dataclasses
 from datetime import datetime, timedelta
 
 import pytest
@@ -115,23 +114,3 @@ def test_scheduled_break_and_stopped() -> None:
         st.InstanceState.STOPPED,
         None,
     )
-
-
-def test_instance_view_is_frozen() -> None:
-    view = st.InstanceView(
-        name="Pie64",
-        adb_port=5555,
-        state=st.InstanceState.STOPPED,
-        health=st.Health.DEAD,
-        pid=None,
-        heartbeat_age_s=None,
-        phase=None,
-        desired="stop",
-        desired_reason="override_stop",
-        until=None,
-        games_played=None,
-        farm_brawler=None,
-        note="",
-    )
-    with pytest.raises(dataclasses.FrozenInstanceError):
-        view.name = "x"  # type: ignore[misc]

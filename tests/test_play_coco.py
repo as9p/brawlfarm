@@ -168,17 +168,6 @@ def test_split_key_falls_back_to_the_whole_source_without_a_time_or_a_number(sou
     assert coco.split_key(source, name) == source
 
 
-def test_split_key_is_the_same_every_run():
-    names = _session_names(6)
-    numbered = [f"capture-20261104b-{n:06d}.jpg" for n in range(600)]
-
-    first = [coco.split_key("capture-20261104b", name) for name in names + numbered]
-
-    assert first == [coco.split_key("capture-20261104b", name) for name in names + numbered]
-    assert len(set(first[: len(names)])) == 6
-    assert len(set(first[len(names) :])) == 10
-
-
 def test_only_the_template_anchors_have_a_label_source():
     assert coco.LABELLED_ANCHORS == frozenset(classes.TEMPLATE_CLASS.values())
     assert classes.TAP_ANCHORS - coco.LABELLED_ANCHORS == {

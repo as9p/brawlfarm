@@ -149,6 +149,7 @@ def test_start_twice_runs_one_thread() -> None:
 
     assert h.source._thread is thread
     assert thread is not None and thread.daemon
+    thread.join(10.0)  # one round, then the pump ends itself
     h.source.stop()
     assert not thread.is_alive() and h.calls == 1
 

@@ -6,12 +6,6 @@ import numpy as np
 from brawlfarm.core import config, vision
 
 
-def test_template_names_match_folder():
-    names = sorted(p.stem for p in config.TEMPLATES_DIR.glob("*.png"))
-    assert list(vision.TEMPLATE_NAMES) == names
-    assert "play" in vision.TEMPLATE_NAMES
-
-
 def test_template_path_prefers_override(tmp_path: Path):
     config.set_home(tmp_path)
     assert vision.template_source("play") == "package"

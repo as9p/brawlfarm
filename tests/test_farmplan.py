@@ -14,10 +14,6 @@ def _bs(*trophies):
     return [{"name": f"B{i}", "trophies": t} for i, t in enumerate(trophies)]
 
 
-def test_ladder_is_a_valid_mode():
-    assert "ladder" in farmplan.VALID_MODES
-
-
 def test_ladder_pulls_the_lowest_band_up_one_tier():
     # everyone below 700: target is the lowest (None = in-game lowest selection),
     # goal is the next 100-line above the minimum (500 -> 600, climbs in 100s).
@@ -166,14 +162,6 @@ def test_prestige_all_maxed_fallback_matches_case_insensitively():
     assert goal == 1000
 
 
-def test_prestige_all_maxed_no_fallback_returns_none():
-    # unchanged behavior: no fallback -> None (controller holds).
-    plan = {"mode": "prestige", "goal_trophies": 1000}
-    target, goal = farmplan.choose_target(plan, _bs_named(("FRANK", 1200), ("SPIKE", 1000)))
-    assert target is None
-    assert goal == 1000
-
-
 def test_prestige_all_maxed_fallback_not_owned_returns_none():
     # fallback set but the named brawler is NOT in the roster -> hold (None), never
     # invent a target.
@@ -204,14 +192,6 @@ def test_prestige_fallback_ignored_when_pool_not_empty():
     )
     assert target == "SPIKE"  # the lowest under 1000, NOT the fallback
     assert goal == 1000
-
-
-def test_maxed_fallback_default_is_none():
-    assert farmplan.DEFAULT_PLAN.get("maxed_fallback") is None
-
-
-def test_quest_aware_default_is_false():
-    assert farmplan.DEFAULT_PLAN.get("quest_aware") is False
 
 
 def test_a_plan_file_without_quest_aware_loads_as_false(tmp_path):

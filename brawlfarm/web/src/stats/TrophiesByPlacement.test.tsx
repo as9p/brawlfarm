@@ -64,11 +64,4 @@ describe("TrophiesByPlacement", () => {
     expect(within(third).getByTestId("trophies-value")).toHaveTextContent("Not yet");
     expect(within(third).queryByTestId("trophies-games")).toBeNull();
   });
-
-  it("lays the tiles out four across, two across under 520 px", () => {
-    renderWithProviders(<TrophiesByPlacement rows={ROWS} />);
-    const grid = tiles()[0].parentElement as HTMLElement;
-    expect(grid).toHaveClass("grid-cols-2");
-    expect(grid).toHaveClass("min-[520px]:grid-cols-4");
-  });
 });

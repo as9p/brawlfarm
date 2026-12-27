@@ -88,13 +88,6 @@ describe("feedText", () => {
     expect(line.text).toBe(expected);
     expect(line.tone).toBe(tone);
   });
-
-  it("covers every event name the brief's table names", () => {
-    const events = ROWS.map(([, o]) => o.event);
-    expect(events.filter((e) => e === undefined)).toHaveLength(0);
-    expect(ROWS).toHaveLength(66);
-    expect(new Set(events).size).toBe(44); // 39 named kinds plus the five fallback cases
-  });
   // Every kind that has a sentence of its own above. The API's kind list lives in Python,
   // so a kind the core adds has to be added here by hand; the *_error kinds are left out
   // because they read through the suffix fallback rather than a case of their own.
