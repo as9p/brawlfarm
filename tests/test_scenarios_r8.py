@@ -255,7 +255,7 @@ def test_playing_logs_one_blind_event_after_a_long_unknown_stretch(monkeypatch):
     monkeypatch.setattr(ctrlmod.time, "monotonic", lambda: clock["t"])
     c.phase_started = 100.0
     for _ in range(3):
-        c.phase_playing(object(), State.UNKNOWN)
+        c.phase_playing(_canvas(), State.UNKNOWN)
         clock["t"] += config.BLIND_PLAYING_S
     blind = [f for e, f in c.dl.events if e == "blind_playing"]
     assert len(blind) == 1

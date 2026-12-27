@@ -155,9 +155,9 @@ def test_rate_dialog_that_will_not_close_escalates_to_recover(monkeypatch):
     assert c.recovered == ["rate_dialog_stuck"]
 
 
-def test_rate_dialog_not_checked_off_unknown_frames(monkeypatch):
+def test_rate_dialog_not_checked_on_in_match_frames(monkeypatch):
     c = _ctrl(monkeypatch)
     called = []
     monkeypatch.setattr(controller_mod.states, "is_rate_dialog", lambda s: called.append(1))
-    assert c._unknown_modal(np.zeros((900, 1600, 3), dtype=np.uint8), State.MENU) is False
+    assert c._unknown_modal(np.zeros((900, 1600, 3), dtype=np.uint8), State.IN_MATCH) is False
     assert called == []
