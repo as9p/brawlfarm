@@ -1528,6 +1528,13 @@ class Controller:
             self.recover("match_timeout")
             return
         if state != State.IN_MATCH:
+            # A RELOAD is a login, and a login can open a forced tutorial. Only the returning
+            # phase plays those; waiting here cost MATCH_TIMEOUT and a relaunch.
+            if state == State.UNKNOWN and (
+                states.is_forced_gallery(screen) or states.is_forced_claw(screen)
+            ):
+                self.set_phase("returning")
+                return
             self._note_blind(screen, state)
             return  # loading / transient — do NOT blind-swipe (only act when in-match)
         self._blind_since = None
@@ -1748,17 +1755,19 @@ class Controller:
         self.log("Rate Brawl Stars dialog: no NEVER or LATER read, waiting")
 
     def _unknown_modal(self, screen, state) -> bool:
-        """The off-hot-path modal checks on UNKNOWN frames (rate dialog, daily streak, team
-        invite). Runs the matching handler through the repeat guard and returns True when
-        one ran, so the loop skips the rest of the tick; returns False (and clears the
-        guard: some other branch is about to run) otherwise."""
+        """The off-hot-path modal checks: the rate dialog on every frame outside a match, the
+        daily streak and the team invite on UNKNOWN frames. Runs the matching handler through
+        the repeat guard and returns True when one ran, so the loop skips the rest of the
+        tick; returns False (and clears the guard: some other branch is about to run)
+        otherwise."""
+        # Android "Rate Brawl Stars" dialog: sits over any screen (live over Daily Wins) and
+        # ignores taps outside it and BACK. PLAY or PROCEED can stay visible below it, so the
+        # frame may be named MENU or RESULTS. Checked first: its structure gate is cheap, and
+        # it covers whatever is under it.
+        if state != State.IN_MATCH and states.is_rate_dialog(screen):
+            self._guarded_handler("rate_dialog", self.handle_rate_dialog, screen)
+            return True
         if state == State.UNKNOWN:
-            # Android "Rate Brawl Stars" dialog: sits over any screen (live over Daily Wins)
-            # and ignores taps outside it and BACK. Checked first: its structure gate is
-            # cheaper than the streak OCR, and it covers whatever is under it.
-            if states.is_rate_dialog(screen):
-                self._guarded_handler("rate_dialog", self.handle_rate_dialog, screen)
-                return True
             # DAILY STREAK login-reward popup: blocks the menu, close_x misses its ✕, and
             # it survives game-relaunch recovery -> a match_timeout loop.
             if states.is_daily_streak(screen):
@@ -2190,9 +2199,9 @@ class Controller:
                         self._clear_handler_repeat()
                         self.handle_popup(screen)
                         continue
-                    # RATE dialog, DAILY STREAK and TEAM INVITE modals: detected only on UNKNOWN
-                    # frames (keeps the hot path cheap), handled under a repeat guard that
-                    # escalates to recover() when the same handler keeps coming back.
+                    # RATE dialog (any frame outside a match), DAILY STREAK and TEAM INVITE modals
+                    # (UNKNOWN frames only, keeps the hot path cheap): handled under a repeat
+                    # guard that escalates to recover() when the same handler keeps coming back.
                     if self._unknown_modal(screen, state):
                         continue
                     # Fast re-entry: a sustained UNKNOWN can mean the game dropped to the

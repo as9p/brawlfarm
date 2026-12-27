@@ -175,7 +175,7 @@ def is_rate_dialog(screen: np.ndarray) -> bool:
     """True if the Android "Rate Brawl Stars" dialog (LATER / NEVER / REVIEW) is showing.
     Structure first, OCR second: the blank band above its buttons must be one flat,
     low-saturation fill (cheap; see config.RATE_DIALOG_*), and only then is the card OCR'd
-    for "rate" plus a "never" or "later" button. Called only on UNKNOWN frames."""
+    for "rate" plus a "never" or "later" button. Not called on in-match frames."""
     x1, y1, x2, y2 = config.RATE_DIALOG_GAP_REGION
     band = screen[y1:y2, x1:x2]
     if band.size == 0:
