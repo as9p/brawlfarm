@@ -13,6 +13,7 @@ Each Match carries the center point, so the bot can tap it directly.
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -258,6 +259,37 @@ def _crop(screen: np.ndarray, region: tuple | None) -> np.ndarray:
     return screen[y1:y2, x1:x2]
 
 
+# One OCR pass costs 100 ms and more, and an UNKNOWN frame asks for four or five of them,
+# some twice over the same region. The last few crops and their lines are kept: the same
+# pixels at the same scale read the same, so a screen that stands still is read once.
+_OCR_KEEP = 8
+_ocr_recent: deque[tuple[object, float, np.ndarray, list]] = deque(maxlen=_OCR_KEEP)
+
+
+def _ocr(crop: np.ndarray, scale: float) -> list:
+    """RapidOCR's [box, text, confidence] lines for one crop, boxes in scaled-crop
+    coordinates. The list is shared between callers: read it, never change it."""
+    if crop.size == 0:
+        return []
+    engine = _get_ocr()
+    for used, at, seen, lines in tuple(_ocr_recent):  # a tuple: another thread may add
+        if used is engine and at == scale and np.array_equal(seen, crop):
+            return lines
+    img = crop
+    if scale and scale != 1.0:
+        img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+    # Our frames are BGR (cv2), but RapidOCR's detector normalizes with RGB
+    # ImageNet stats (it expects the PIL/RGB order it was trained on). Feeding BGR
+    # applies the R/B constants to the wrong channels and degrades recognition on
+    # colored HUD text — so convert first.
+    if img.ndim == 3 and img.shape[2] == 3:
+        img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    lines = engine(img)[0] or []
+    # A copy: a view would keep its whole 4 MB frame alive.
+    _ocr_recent.append((engine, scale, crop.copy(), lines))
+    return lines
+
+
 def read_lines(
     screen: np.ndarray, region: tuple | None = None, scale: float = 2.0
 ) -> list[tuple[str, float]]:
@@ -267,22 +299,8 @@ def read_lines(
     `region` is (x1, y1, x2, y2). Game UI text is small, so the crop is upscaled
     by `scale` first — that noticeably improves recognition on tiny labels.
     """
-    img = _crop(screen, region)
-    if img.size == 0:
-        return []
-    if scale and scale != 1.0:
-        img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
-    # Our frames are BGR (cv2), but RapidOCR's detector normalizes with RGB
-    # ImageNet stats (it expects the PIL/RGB order it was trained on). Feeding BGR
-    # applies the R/B constants to the wrong channels and degrades recognition on
-    # colored HUD text — so convert first.
-    if img.ndim == 3 and img.shape[2] == 3:
-        img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-    result, _ = _get_ocr()(img)
-    if not result:
-        return []
     # RapidOCR returns [box, text, confidence] per line.
-    return [(line[1], float(line[2])) for line in result]
+    return [(line[1], float(line[2])) for line in _ocr(_crop(screen, region), scale)]
 
 
 def read_lines_boxes(
@@ -292,16 +310,7 @@ def read_lines_boxes(
     FULL-FRAME coordinates: [(text, confidence, (cx, cy)), ...]. Used when a whole
     screen of labels must be located in one OCR pass (e.g. every brawler-card name on
     the BRAWLERS grid) — calling find_text per needle would re-run OCR N times."""
-    img = _crop(screen, region)
-    if img.size == 0:
-        return []
-    if scale and scale != 1.0:
-        img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
-    if img.ndim == 3 and img.shape[2] == 3:
-        img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-    result, _ = _get_ocr()(img)
-    if not result:
-        return []
+    result = _ocr(_crop(screen, region), scale)
     ox, oy = (region[0], region[1]) if region else (0, 0)
     out = []
     for box, text, conf in result:
@@ -334,16 +343,7 @@ def find_text(
     events rotate, so a hard-coded coordinate breaks at the next rotation — but
     `find_text(screen, "SHOWDOWN")` finds the card wherever it landed.
     """
-    img = _crop(screen, region)
-    if img.size == 0:
-        return None
-    if scale and scale != 1.0:
-        img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
-    if img.ndim == 3 and img.shape[2] == 3:
-        img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-    result, _ = _get_ocr()(img)
-    if not result:
-        return None
+    result = _ocr(_crop(screen, region), scale)
     ox, oy = (region[0], region[1]) if region else (0, 0)
     needle = needle.lower()
     for box, text, _conf in result:  # box = 4 corner points in scaled-crop coords
