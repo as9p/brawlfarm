@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from brawlfarm import settings as S
-from brawlfarm.core import config, events, notify, scheduler, status
+from brawlfarm.core import config, events, janitor, notify, scheduler, status
 from brawlfarm.core.jsonio import atomic_write_json
 from brawlfarm.setup import discover
 from brawlfarm.supervisor import emulator, process
@@ -51,6 +51,8 @@ BOOT_GRACE_S = 180.0  # after a launch, do not relaunch before the worker can he
 STOP_ESCALATE_S = 110.0  # graceful stop.flag first, kill by PID after this
 RECYCLE_STOP_GRACE_S = 360.0  # the same, while an emulator restart waits out a match
 ALERT_AFTER_MISSES = 3
+ROTATE_AFTER_S = 60.0  # the first log rotation, once the start is out of the way
+ROTATE_EVERY_S = 24 * 3600.0
 STOP_OVERRIDE_DAYS = 365  # "stopped until you start it again"
 STOP_FLAG = "stop.flag"
 MIN_RECYCLE_GB = 8.0  # a commit trigger needs HD-Player itself to hold this much
@@ -120,6 +122,7 @@ class Supervisor:
         mumu_root: Callable[[], Path | None] = discover.mumu_root,
         mumu_running: Callable[..., bool | None] = emulator.mumu_running,
         open_mumu: Callable[..., int | None] = emulator.open_mumu,
+        rotate_logs: Callable[..., None] = janitor.run,
     ) -> None:
         self.settings = settings
         self.home = Path(home).resolve()
@@ -127,6 +130,9 @@ class Supervisor:
         self._clock, self._probe, self._launch = clock, probe, launcher
         self._alive, self._kill, self._sleep, self._refresh = alive, killer, sleep, events_refresh
         self._ping = pinger
+        self._rotate = rotate_logs
+        self._rotate_at = datetime.max  # run_forever sets it; without the loop, never
+        self._rotating: threading.Thread | None = None
         self._find_player, self._private_gb = find_player, private_gb
         self._commit_free_gb = commit_free_gb
         self._close_player, self._open_player, self._boot_done = (
@@ -858,11 +864,32 @@ class Supervisor:
         self._shutdown = True
         self.poke()
 
+    def _maybe_rotate_logs(self) -> None:
+        """Start the daily log rotation when it is due. It gets a thread of its own, so a
+        slow disk never holds a tick up, and nothing it does can stop the loop. Called from
+        the loop and not from tick(): a --once pass, or a second brawlfarm that finds the
+        port taken and exits, must not rotate beside the one that is running."""
+        try:
+            now = self._clock()
+            if self._shutdown or now < self._rotate_at:
+                return
+            if self._rotating is not None and self._rotating.is_alive():
+                return
+            self._rotate_at = now + timedelta(seconds=ROTATE_EVERY_S)
+            dirs = {i.name: f"instances/{i.name}" for i in self.settings.instances}
+            self._rotating = threading.Thread(
+                target=self._rotate, args=(now, self.home, dirs), name="log-rotation", daemon=True
+            )
+            self._rotating.start()
+        except Exception:
+            log.exception("log rotation could not start")
+
     async def run_forever(self) -> None:
         """Tick, then sleep interval_s or until poked. Workers keep running when this
         returns; the next start reattaches through status.json PIDs."""
         self._poke = asyncio.Event()
         self._shutdown = False
+        self._rotate_at = self._clock() + timedelta(seconds=ROTATE_AFTER_S)
         while not self._shutdown:
             try:
                 await asyncio.to_thread(self.tick)
@@ -873,6 +900,7 @@ class Supervisor:
             except TimeoutError:
                 pass
             self._poke.clear()
+            self._maybe_rotate_logs()
         log.info("supervisor loop stopped; workers keep running")
 
 
