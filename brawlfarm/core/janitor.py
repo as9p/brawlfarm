@@ -1,63 +1,57 @@
-"""Session-data rotation (r8) — fold old per-session JSONL logs into one monthly file,
-plus (r9) roll the oversized append-only ops logs.
+"""Log rotation: folds old session logs into monthly archives and rolls the event history.
 
-WHY: each worker run writes a fresh ``data/<acct>/session-YYYYMMDD-HHMMSS.jsonl`` (the
-startup-narration + recap event log). They accumulate fast (dozens a day across the
-farms) and clutter the account dir. The owner: *"it's racking up sessions … migrate
-into one organized file."* So this rotates: per account, the session files OLDER than
-``KEEP_DAYS`` (7) get concatenated — in time order — into a per-month archive
-``data/<acct>/archive/sessions-YYYY-MM.jsonl`` (appended), then the originals deleted.
+The supervisor calls ``run`` about a minute after it starts and then once a day, on a
+thread of its own, so the farm loop never waits for it. Without it the logs only pile up:
+every worker run writes a new session file, and the rotation snapshots only append.
 
-r9 adds ``rotate_big_logs``: the project-level append-only ops logs
-``data/audit.jsonl`` and ``data/events_history.jsonl`` grow without bound (no
-per-session split), so once one crosses ~5 MB AND hasn't been written in 60 s it's
-rolled into ``data/archive/<name>-YYYY-MM.jsonl`` (same copy-then-delete shape) and
-the live file truncated for the blind-appending writer to reopen.
+What moves, and when. Nothing here deletes a log line: every line ends up in an archive,
+and archives are kept until you delete them yourself.
 
-SAFETY (the readers must keep working):
-  - The control panel's alert and feed tailers BOTH read only the *newest*
-    ``session-*.jsonl`` (``sorted(glob(...))[-1]``). This janitor NEVER touches the
-    newest ``KEEP_NEWEST`` (3) files, nor anything dated today — so the live tailers
-    always find their file.
-  - Move = copy-then-delete per file (the archive write lands fully before the source
-    is removed). Idempotent on re-run: a file already archived is gone from the source
-    dir, so a second pass simply finds nothing to do. A crash mid-rotation at worst
-    duplicates ONE file's lines into the archive on the next run (the copy completed but
-    the delete didn't) — acceptable for a log archive, and the file is then deleted, so
-    it self-heals.
-  - Best-effort by contract: ``rotate_all`` swallows per-account errors and returns a
-    summary; a rotation hiccup must never break its caller (it runs from the
-    supervisor's daily maintenance pass, which must keep going).
+  - ``instances/<name>/session-<ts>.jsonl``: once the session started and was last written
+    more than KEEP_DAYS ago, its lines are appended to ``archive/sessions-YYYY-MM.jsonl``
+    in the same folder and the original is removed. The newest KEEP_NEWEST files and the
+    session named in ``status.json`` always stay, so the panel's feed, which reads the
+    newest file, always finds it.
+  - ``data/events_history.jsonl``: past BIG_LOG_MAX_BYTES, and with no write in the last
+    BIG_LOG_QUIET_S, it is renamed to ``data/archive/events_history-<ts>.jsonl``. The next
+    snapshot starts a new file.
 
-This is OFFLINE/pure-filesystem — no adb, no network, no game. Safe to run anytime.
+Safety:
+  - Only those two kinds of file are ever moved, only inside the home folder, and never
+    through a link that leads out of it.
+  - A session is removed only after its copy is flushed to disk. If the copy or the
+    removal fails (on Windows, a file somebody has open), the archive is cut back to the
+    size it had, so the next day's try does not store the lines twice. Only a process
+    killed between the copy and the removal can leave one session in the archive twice.
+  - A failure is logged and skipped. ``run`` never raises.
 
-CLI:
-  python -m brawlfarm.core.janitor            # rotate all accounts (uses real `now`)
-  python -m brawlfarm.core.janitor --dry-run  # report what WOULD move, touch nothing
+CLI, for the event history only (the instance table is filled by the supervisor, so from
+here it is empty):
+  python -m brawlfarm.core.janitor --dry-run  # report what would move, touch nothing
 """
 
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import re
+import shutil
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from brawlfarm.core import config
+from brawlfarm.core import config, status
 
-KEEP_DAYS = 7  # only files older than this (by their timestamp) are eligible
+log = logging.getLogger("brawlfarm.janitor")
+
+KEEP_DAYS = 7  # only sessions started and last written longer ago than this are eligible
 KEEP_NEWEST = 3  # never touch the newest N session files (the live tailers' headroom)
 
-# Append-only ops logs that grow without bound (no per-session split). Rotated by
-# SIZE into the same monthly archive shape as the sessions.
-BIG_LOG_NAMES = ("audit.jsonl", "events_history.jsonl")
+# Append-only logs that grow without bound (no per-session split), rolled by size.
+BIG_LOG_NAMES = ("events_history.jsonl",)
 BIG_LOG_MAX_BYTES = 5 * 1024 * 1024  # roll once a log crosses ~5 MB
 BIG_LOG_QUIET_S = 60  # ...but only when it hasn't been written in the last 60 s
-#   WHY the quiet window: the WRITERS (the audit log, core/events.py) append
-#   blindly with no lock, so a roll racing an in-flight append could drop the
-#   appended line. A file untouched for 60 s is safe to copy-then-delete.
 
 # session-YYYYMMDD-HHMMSS.jsonl
 _SESSION_RE = re.compile(r"^session-(\d{8})-(\d{6})\.jsonl$")
@@ -85,88 +79,116 @@ def _archive_path(acct_dir: Path, ts: datetime) -> Path:
     return acct_dir / "archive" / f"sessions-{ts.strftime('%Y-%m')}.jsonl"
 
 
-def _append_file(src: Path, dst: Path) -> None:
-    """Append src's full contents to dst (preserving line order), ensuring a trailing
-    newline so concatenated sessions never glue two records onto one line."""
+def _inside(path: Path, root: Path) -> bool:
+    """True when ``path``, with every link followed, is still under ``root``."""
+    return path.resolve().is_relative_to(root.resolve())
+
+
+def _end_line(f) -> None:
+    """Close an unfinished last line, so two sessions never share one."""
+    if f.seek(0, os.SEEK_END):
+        f.seek(-1, os.SEEK_END)
+        if f.read(1) != b"\n":
+            f.write(b"\n")
+
+
+def _fold(src: Path, dst: Path) -> None:
+    """Append ``src`` to ``dst``, then remove ``src``. On any OSError ``dst`` is cut back
+    to its old size and ``src`` is still there."""
     dst.parent.mkdir(parents=True, exist_ok=True)
-    data = src.read_text(encoding="utf-8")
-    if data and not data.endswith("\n"):
-        data += "\n"
-    with dst.open("a", encoding="utf-8") as f:
-        f.write(data)
+    before = dst.stat().st_size if dst.exists() else 0
+    try:
+        with dst.open("a+b") as out:
+            _end_line(out)  # a pass that was killed mid-copy can leave half a line
+            with src.open("rb") as f:
+                shutil.copyfileobj(f, out)
+            _end_line(out)
+            out.flush()
+            os.fsync(out.fileno())
+        src.unlink()
+    except OSError:
+        if dst.exists():
+            os.truncate(dst, before)
+        raise
 
 
-def rotate_account(acct_dir: Path, now: datetime, *, dry_run: bool = False) -> dict:
+def rotate_account(
+    acct_dir: Path, now: datetime, *, root: Path | None = None, dry_run: bool = False
+) -> dict:
     """Rotate one account's old session files into monthly archives. Returns a summary
-    ``{moved, skipped_recent, kept_newest, errors}``. Pure-filesystem; never raises for
-    a per-file problem (counts it under ``errors`` and moves on)."""
+    ``{moved, skipped_recent, kept_newest, errors}``. A problem with one file is logged,
+    counted under ``errors``, and the next file is tried."""
     summary = {"moved": 0, "skipped_recent": 0, "kept_newest": 0, "errors": 0}
     if not acct_dir.is_dir():
         return summary
+    root = root or _root()
+    if not _inside(acct_dir, root):
+        log.warning("log rotation: %s leads outside %s, skipped", acct_dir, root)
+        summary["errors"] += 1
+        return summary
 
-    # All session files with a parseable timestamp, sorted oldest -> newest by that
-    # timestamp (the filename sorts the same way, but we sort on the parsed value to be
-    # explicit and robust). The newest KEEP_NEWEST are always protected.
+    # Oldest first, so an archive reads in time order.
     dated = sorted(
-        ((p, ts) for p in acct_dir.glob("session-*.jsonl") if (ts := _session_ts(p))),
+        (
+            (p, ts)
+            for p in acct_dir.glob("session-*.jsonl")
+            if (ts := _session_ts(p)) and p.is_file() and not p.is_symlink()
+        ),
         key=lambda pt: pt[1],
     )
-    if not dated:
-        return summary
     cutoff = now - timedelta(days=KEEP_DAYS)
-    today = now.date()
-    protected_newest = {p for p, _ in dated[-KEEP_NEWEST:]}
+    keep = {p.name for p, _ in dated[-KEEP_NEWEST:]}
+    keep.add(str((status.read_status(acct_dir) or {}).get("session")))
 
     for path, ts in dated:
-        if path in protected_newest:  # never touch the live tailers' headroom
+        if path.name in keep:
             summary["kept_newest"] += 1
             continue
-        if ts.date() == today or ts >= cutoff:  # too new to archive yet
-            summary["skipped_recent"] += 1
-            continue
         try:
-            dst = _archive_path(acct_dir, ts)
-            if dry_run:
-                summary["moved"] += 1
+            # The name says when the session started, the file time when it was last written.
+            if ts >= cutoff or path.stat().st_mtime >= cutoff.timestamp():
+                summary["skipped_recent"] += 1
                 continue
-            _append_file(path, dst)  # copy first ...
-            path.unlink()  # ... then delete (so a crash never loses the source content)
+            dst = _archive_path(acct_dir, ts)
+            if not _inside(dst, root):
+                raise OSError(f"{dst} leads outside {root}")
+            if not dry_run:
+                _fold(path, dst)
             summary["moved"] += 1
         except OSError as e:
-            print(f"  WARN: {path.name}: {e!r}", file=sys.stderr)
+            log.warning("log rotation: %s left in place: %r", path.name, e)
             summary["errors"] += 1
     return summary
 
 
-def rotate_all(now: datetime | None = None, *, dry_run: bool = False) -> dict:
-    """Rotate every account dir in config.INSTANCES. Best-effort: a failure on one
-    account is caught and recorded, never propagated (this runs from the supervisor's
-    daily maintenance pass, which must keep running). Returns ``{<acct>: summary}``."""
-    now = now or datetime.now()
-    root = _root()
+def rotate_all(
+    now: datetime,
+    *,
+    root: Path | None = None,
+    data_dirs: dict[str, str] | None = None,
+    dry_run: bool = False,
+) -> dict:
+    """Rotate every account folder: ``data_dirs`` maps a name to its folder under ``root``,
+    by default the ones in config.INSTANCES. Returns ``{<acct>: summary}``."""
+    root = root or _root()
+    if data_dirs is None:
+        data_dirs = {name: inst["data"] for name, inst in config.INSTANCES.items()}
     out: dict = {}
-    for name, inst in config.INSTANCES.items():
-        acct_dir = root / inst["data"]
+    for name, data in data_dirs.items():
         try:
-            out[name] = rotate_account(acct_dir, now, dry_run=dry_run)
+            out[name] = rotate_account(root / data, now, root=root, dry_run=dry_run)
         except Exception as e:  # noqa: BLE001 — one bad account must not abort the rest
-            print(f"WARN: data_janitor failed for {name}: {e!r}", file=sys.stderr)
+            log.warning("log rotation failed for %s: %r", name, e)
             out[name] = {"moved": 0, "skipped_recent": 0, "kept_newest": 0, "errors": 1}
     return out
 
 
-def rotate_big_logs(now: datetime | None = None, *, dry_run: bool = False) -> dict:
-    """Roll the append-only ops logs (``data/audit.jsonl``,
-    ``data/events_history.jsonl``) into a monthly archive once they cross
-    BIG_LOG_MAX_BYTES — copy-then-delete (the rotate_account pattern) to
-    ``data/archive/<name>-YYYY-MM.jsonl``, then truncate the live file to empty so
-    the blind-appending writer keeps working uninterrupted.
-
-    Skips a file that has been written within the last BIG_LOG_QUIET_S (a roll
-    racing an in-flight append could drop the line). Best-effort + summary —
-    ``{<name>: {rolled, skipped, errors}}`` — so the daily janitor loop never dies."""
-    now = now or datetime.now()
-    data_dir = _root() / "data"
+def rotate_big_logs(now: datetime, *, root: Path | None = None, dry_run: bool = False) -> dict:
+    """Rename each oversized log into ``data/archive/``. A rename, not a copy: there is no
+    moment when a line is in neither file, and a writer that has the file open keeps
+    writing to the renamed one. Returns ``{<name>: {rolled, skipped, errors}}``."""
+    root = root or _root()
+    data_dir = root / "data"
     out: dict = {}
     for name in BIG_LOG_NAMES:
         summary = {"rolled": 0, "skipped": 0, "errors": 0}
@@ -175,35 +197,51 @@ def rotate_big_logs(now: datetime | None = None, *, dry_run: bool = False) -> di
         try:
             if not src.is_file() or src.stat().st_size < BIG_LOG_MAX_BYTES:
                 continue
-            if now.timestamp() - src.stat().st_mtime < BIG_LOG_QUIET_S:
-                summary["skipped"] += 1  # written too recently — wait for it to settle
+            dst = data_dir / "archive" / f"{src.stem}-{now.strftime('%Y%m%d-%H%M%S')}.jsonl"
+            if src.is_symlink() or not (_inside(src, root) and _inside(dst, root)):
+                raise OSError(f"{src} leads outside {root}")
+            if now.timestamp() - src.stat().st_mtime < BIG_LOG_QUIET_S or dst.exists():
+                summary["skipped"] += 1  # just written: the next pass takes it
                 continue
-            if dry_run:
-                summary["rolled"] += 1
-                continue
-            stem = name[:-6] if name.endswith(".jsonl") else name  # drop ".jsonl"
-            dst = data_dir / "archive" / f"{stem}-{now.strftime('%Y-%m')}.jsonl"
-            _append_file(src, dst)  # copy first ...
-            src.write_text("", encoding="utf-8")  # ... then truncate (writer reopens)
+            if not dry_run:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                src.rename(dst)
             summary["rolled"] += 1
         except OSError as e:
-            print(f"  WARN: {name}: {e!r}", file=sys.stderr)
+            log.warning("log rotation: %s left in place: %r", name, e)
             summary["errors"] += 1
     return out
+
+
+def run(now: datetime, root: Path, data_dirs: dict[str, str]) -> None:
+    """One whole pass. It takes everything it needs as arguments because it runs on its own
+    thread, where a settings change could swap config's globals halfway. Never raises."""
+    try:
+        sessions = rotate_all(now, root=root, data_dirs=data_dirs)
+        big = rotate_big_logs(now, root=root)
+        log.info(
+            "log rotation: %d session files archived, %d event logs rolled, %d problems",
+            sum(s["moved"] for s in sessions.values()),
+            sum(s["rolled"] for s in big.values()),
+            sum(s["errors"] for s in (*sessions.values(), *big.values())),
+        )
+    except Exception:
+        log.exception("log rotation failed")
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Rotate old session JSONL into monthly archives")
     ap.add_argument("--dry-run", action="store_true", help="report what would move, change nothing")
     args = ap.parse_args(argv)
-    results = rotate_all(dry_run=args.dry_run)
+    now = datetime.now()
+    results = rotate_all(now, dry_run=args.dry_run)
     tag = "[dry-run] " if args.dry_run else ""
     for name, s in results.items():
         print(
             f"{tag}{name}: moved={s['moved']} skipped_recent={s['skipped_recent']} "
             f"kept_newest={s['kept_newest']} errors={s['errors']}"
         )
-    for name, s in rotate_big_logs(dry_run=args.dry_run).items():
+    for name, s in rotate_big_logs(now, dry_run=args.dry_run).items():
         print(f"{tag}{name}: rolled={s['rolled']} skipped={s['skipped']} errors={s['errors']}")
     return 0
 

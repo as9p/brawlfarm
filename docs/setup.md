@@ -132,8 +132,11 @@ Everything brawlfarm writes lives under one data home, `%LOCALAPPDATA%\brawlfarm
 
 - `config.toml`, the whole configuration, which the panel and the wizard both edit.
 - `instances/<name>/` for each instance: `status.json` (what the supervisor reads to find a running worker, including its PID), `games.csv` (one row per finished match), `session-*.jsonl` (the narration behind the activity feed, one file per session) and `farmplan.json` (the farm plan: mode, order, trophy goal and quest option).
+- `data/events_history.jsonl`, a snapshot of the in-game event rotation about every 30 minutes, written only when an API token is set.
 - `cache/brawlers/`, the brawler portraits, each fetched once from the Brawlify CDN and kept.
 - `logs/`, the supervisor's own log.
+
+Old logs are tidied about a minute after brawlfarm starts and then once a day. Session files that started and were last written more than 7 days ago are joined into one file per month, `instances/<name>/archive/sessions-YYYY-MM.jsonl`; the newest 3 always stay. Once `events_history.jsonl` passes 5 MB it moves to `data/archive/`. No log line is thrown away, and brawlfarm never deletes an archive: delete old ones yourself if you want the space.
 
 ## First farming session
 

@@ -1,16 +1,20 @@
-"""Session-data rotation (brawlfarm/core/janitor.py) — offline tests with a tmp data
-root + an injected `now`.
+"""Log rotation (brawlfarm/core/janitor.py), on a throwaway home with an injected `now`.
 
 Covers: only files older than KEEP_DAYS move; the newest KEEP_NEWEST are always kept;
 today's file is never touched; lines are appended to the right monthly archive in time
-order; the move is idempotent on re-run; a dry run touches nothing.
+order; the move is idempotent on re-run; a dry run touches nothing; a file that cannot be
+removed stays whole and is not archived twice; nothing else in the home folder changes.
 
 Run:  uv run pytest tests/test_data_janitor.py -q
 """
 
 from __future__ import annotations
 
+import logging
+import os
+import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -39,9 +43,11 @@ def acct(tmp_path, monkeypatch):
     return d
 
 
-def _write_session(acct_dir, ts: datetime, lines: list[str]) -> None:
+def _write_session(acct_dir, ts: datetime, lines: list[str]) -> Path:
     p = acct_dir / f"session-{ts.strftime('%Y%m%d-%H%M%S')}.jsonl"
     p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.utime(p, (ts.timestamp(), ts.timestamp()))  # last written when it started
+    return p
 
 
 def _session_files(acct_dir):
@@ -170,10 +176,7 @@ def test_missing_account_dir_is_noop(tmp_path, monkeypatch):
     assert s == {"moved": 0, "skipped_recent": 0, "kept_newest": 0, "errors": 0}
 
 
-# --- r9: oversized append-only ops-log rotation -----------------------------------------
-
-
-import os  # noqa: E402
+# --- the event history, rolled by size --------------------------------------------------
 
 
 def _big_log(tmp_path, name, *, size, age_s):
@@ -188,19 +191,21 @@ def _big_log(tmp_path, name, *, size, age_s):
 
 def test_big_log_over_threshold_and_quiet_rolls(tmp_path, monkeypatch):
     monkeypatch.setenv("BRAWL_SCHED_DATA_ROOT", str(tmp_path))
-    p = _big_log(tmp_path, "audit.jsonl", size=J.BIG_LOG_MAX_BYTES + 10, age_s=120)
+    p = _big_log(tmp_path, "events_history.jsonl", size=J.BIG_LOG_MAX_BYTES + 10, age_s=120)
     out = J.rotate_big_logs(NOW)
-    assert out["audit.jsonl"]["rolled"] == 1
-    arch = tmp_path / "data" / "archive" / f"audit-{NOW.strftime('%Y-%m')}.jsonl"
-    assert arch.is_file() and len(arch.read_text(encoding="utf-8")) >= J.BIG_LOG_MAX_BYTES
-    assert p.read_text(encoding="utf-8") == ""  # live file truncated, writer reopens
+    assert out["events_history.jsonl"]["rolled"] == 1
+    arch = tmp_path / "data" / "archive" / "events_history-20260620-120000.jsonl"
+    assert arch.stat().st_size == J.BIG_LOG_MAX_BYTES + 10  # every byte is still there
+    assert not p.exists()  # the next snapshot starts a new file
 
 
 def test_big_log_under_threshold_is_left_alone(tmp_path, monkeypatch):
     monkeypatch.setenv("BRAWL_SCHED_DATA_ROOT", str(tmp_path))
-    _big_log(tmp_path, "audit.jsonl", size=1000, age_s=120)  # small
+    _big_log(tmp_path, "events_history.jsonl", size=1000, age_s=120)  # small
     out = J.rotate_big_logs(NOW)
-    assert out["audit.jsonl"]["rolled"] == 0 and out["audit.jsonl"]["skipped"] == 0
+    assert (
+        out["events_history.jsonl"]["rolled"] == 0 and out["events_history.jsonl"]["skipped"] == 0
+    )
     assert not (tmp_path / "data" / "archive").exists()
 
 
@@ -215,9 +220,9 @@ def test_big_log_written_recently_is_skipped(tmp_path, monkeypatch):
 
 def test_big_log_dry_run_touches_nothing(tmp_path, monkeypatch):
     monkeypatch.setenv("BRAWL_SCHED_DATA_ROOT", str(tmp_path))
-    p = _big_log(tmp_path, "audit.jsonl", size=J.BIG_LOG_MAX_BYTES + 10, age_s=120)
+    p = _big_log(tmp_path, "events_history.jsonl", size=J.BIG_LOG_MAX_BYTES + 10, age_s=120)
     out = J.rotate_big_logs(NOW, dry_run=True)
-    assert out["audit.jsonl"]["rolled"] == 1  # reported...
+    assert out["events_history.jsonl"]["rolled"] == 1  # reported...
     assert p.stat().st_size >= J.BIG_LOG_MAX_BYTES  # ...but nothing moved
     assert not (tmp_path / "data" / "archive").exists()
 
@@ -226,3 +231,179 @@ def test_big_log_missing_file_is_noop(tmp_path, monkeypatch):
     monkeypatch.setenv("BRAWL_SCHED_DATA_ROOT", str(tmp_path))
     out = J.rotate_big_logs(NOW)
     assert out == {n: {"rolled": 0, "skipped": 0, "errors": 0} for n in J.BIG_LOG_NAMES}
+
+
+# --- what must never happen -------------------------------------------------------------
+
+
+def _old_sessions(folder: Path, days=(20, 19, 18, 17, 16)) -> list[Path]:
+    folder.mkdir(parents=True, exist_ok=True)
+    return [
+        _write_session(folder, NOW - timedelta(days=d), [f'{{"d": {d}}}'])
+        for d in sorted(days)[::-1]
+    ]
+
+
+def _archived(folder: Path) -> str:
+    return "".join(p.read_text(encoding="utf-8") for p in sorted((folder / "archive").glob("*")))
+
+
+def test_the_age_limit_is_seven_days(acct):
+    _old_sessions(acct, days=(1, 2, 3))  # the protected newest three
+    young = _write_session(acct, NOW - timedelta(days=7) + timedelta(minutes=1), ["{}"])
+    old = _write_session(acct, NOW - timedelta(days=7, minutes=1), ["{}"])
+    J.rotate_account(acct, NOW)
+    assert young.exists() and not old.exists()
+
+
+def test_a_long_session_still_being_written_stays(acct):
+    # an observe worker has no session cap: started weeks ago, last line this morning
+    first = _old_sessions(acct)[0]
+    recent = (NOW - timedelta(hours=4)).timestamp()
+    os.utime(first, (recent, recent))
+    J.rotate_account(acct, NOW)
+    assert first.exists()
+
+
+def test_the_session_in_status_json_stays(acct):
+    first = _old_sessions(acct)[0]
+    status = acct / "status.json"
+    status.write_text(f'{{"pid": 1, "session": "{first.name}"}}', encoding="utf-8")
+    before = status.read_bytes()
+    summary = J.rotate_account(acct, NOW)
+    assert first.exists() and summary["moved"] == 1
+    assert status.read_bytes() == before
+
+
+def test_a_file_that_cannot_be_removed_is_not_archived_twice(acct, monkeypatch, caplog):
+    first, second, *_ = _old_sessions(acct)
+    real = Path.unlink
+
+    def locked(self, *a, **k):
+        if self.name == first.name:
+            raise PermissionError(13, "in use")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    with caplog.at_level(logging.WARNING, logger="brawlfarm.janitor"):
+        for _ in range(3):  # three days with the same file locked
+            summary = J.rotate_account(acct, NOW)
+            assert summary["errors"] == 1
+    assert first.read_text(encoding="utf-8") == '{"d": 20}\n'
+    assert not second.exists()  # the next file still went
+    assert _archived(acct) == '{"d": 19}\n'
+    assert first.name in caplog.text
+
+    monkeypatch.setattr(Path, "unlink", real)
+    J.rotate_account(acct, NOW)
+    assert not first.exists() and _archived(acct).count('{"d": 20}') == 1
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses to remove an open file")
+def test_a_file_really_held_open_on_windows_is_skipped(acct, tmp_path):
+    first = _old_sessions(acct)[0]
+    big = _big_log(tmp_path, "events_history.jsonl", size=J.BIG_LOG_MAX_BYTES + 10, age_s=120)
+    with first.open("rb"), big.open("rb"):
+        assert J.rotate_account(acct, NOW)["errors"] == 1
+        assert J.rotate_big_logs(NOW)["events_history.jsonl"]["errors"] == 1
+    assert first.exists() and '{"d": 20}' not in _archived(acct)
+    assert big.stat().st_size == J.BIG_LOG_MAX_BYTES + 10
+
+
+def test_a_copy_that_fails_halfway_leaves_the_archive_as_it_was(acct, monkeypatch):
+    first = _old_sessions(acct)[0]
+    archive = acct / "archive" / f"sessions-{(NOW - timedelta(days=20)):%Y-%m}.jsonl"
+    archive.parent.mkdir()
+    archive.write_bytes(b'{"kept": 1}\n')
+
+    def disk_full(src, dst):
+        dst.write(src.read(4))
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(J.shutil, "copyfileobj", disk_full)
+    assert J.rotate_account(acct, NOW)["errors"] == 2
+    assert archive.read_bytes() == b'{"kept": 1}\n' and first.exists()
+
+
+def test_half_a_line_in_the_archive_does_not_swallow_the_next_session(acct):
+    _old_sessions(acct)
+    archive = acct / "archive" / f"sessions-{(NOW - timedelta(days=20)):%Y-%m}.jsonl"
+    archive.parent.mkdir()
+    archive.write_bytes(b'{"cut')
+    J.rotate_account(acct, NOW)
+    assert archive.read_bytes().splitlines() == [b'{"cut', b'{"d": 20}']
+
+
+def test_bytes_that_are_not_utf8_are_archived_as_they_are(acct):
+    first = _old_sessions(acct)[0]
+    stamp = first.stat().st_mtime
+    first.write_bytes(b"\xff\xfe torn line")
+    os.utime(first, (stamp, stamp))
+    assert J.rotate_account(acct, NOW)["errors"] == 0
+    archive = acct / "archive" / "sessions-2026-05.jsonl"
+    assert archive.read_bytes() == b"\xff\xfe torn line\n"
+
+
+def test_run_moves_only_the_two_kinds_of_log(tmp_path):
+    home = tmp_path / "home"
+    alpha = home / "instances" / "alpha"
+    moved = _old_sessions(alpha)[:2]
+    unregistered = _old_sessions(home / "instances" / "gone")
+    others = [
+        home / "config.toml",
+        home / ".env",
+        home / "data" / "events.json",
+        home / "data" / "audit.jsonl",
+        home / "logs" / "supervisor.log",
+        home / "calibration" / "recordings" / "alpha" / "20260101-000000" / "labels.jsonl",
+        home / "captures" / "session-20260101-000000.jsonl",
+        alpha / "status.json",
+        alpha / "games.csv",
+        alpha / "session-notes.jsonl",
+        alpha / "shadow" / "session-20260101-000000.jsonl",
+        tmp_path / "session-20260101-000000.jsonl",  # beside the home folder
+    ]
+    for path in others:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x" * 40, encoding="utf-8")
+        os.utime(path, (1, 1))  # as old as a file can be
+    before = {p: (p.read_bytes(), p.stat().st_mtime) for p in tmp_path.rglob("*") if p.is_file()}
+
+    J.run(NOW, home, {"alpha": "instances/alpha", "never-ran": "instances/never-ran"})
+
+    after = {p: (p.read_bytes(), p.stat().st_mtime) for p in tmp_path.rglob("*") if p.is_file()}
+    assert set(before) - set(after) == set(moved)
+    new = set(after) - set(before)
+    assert {p.parent for p in new} == {alpha / "archive"}
+    assert all(after[p] == before[p] for p in set(before) & set(after))
+    assert all(p.exists() for p in (*others, *unregistered))
+
+
+def test_a_folder_that_leads_outside_the_home_is_left_alone(tmp_path):
+    outside = tmp_path / "outside"
+    files = _old_sessions(outside)
+    home = tmp_path / "home"
+    (home / "instances").mkdir(parents=True)
+    try:
+        (home / "instances" / "alpha").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("this account may not create links")
+    J.run(NOW, home, {"alpha": "instances/alpha", "up": "../outside"})
+    assert all(p.exists() for p in files) and not (outside / "archive").exists()
+
+
+def test_run_logs_an_error_and_never_raises(tmp_path, monkeypatch, caplog):
+    def boom(*a, **k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(J, "rotate_big_logs", boom)
+    with caplog.at_level(logging.INFO, logger="brawlfarm.janitor"):
+        J.run(NOW, tmp_path, {})
+    assert "log rotation failed" in caplog.text
+
+
+def test_run_says_what_it_did(tmp_path, caplog):
+    _old_sessions(tmp_path / "instances" / "alpha")
+    with caplog.at_level(logging.INFO, logger="brawlfarm.janitor"):
+        J.run(NOW, tmp_path, {"alpha": "instances/alpha"})
+    assert "2 session files archived, 0 event logs rolled, 0 problems" in caplog.text

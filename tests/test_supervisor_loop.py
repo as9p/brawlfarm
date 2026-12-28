@@ -647,6 +647,85 @@ async def test_run_forever_ticks_and_shuts_down(sup, world) -> None:
     assert world.pings >= 2 and world.launches
 
 
+@pytest.mark.asyncio
+async def test_the_loop_rotates_logs_a_minute_in_and_then_daily(sup, world, tmp_path) -> None:
+    import asyncio
+
+    calls: list[tuple] = []
+    sup._rotate = lambda *args: calls.append((*args, threading.current_thread().name))
+
+    async def ticks(n: int) -> None:
+        goal = world.pings + n
+        for _ in range(3000):
+            if world.pings >= goal:
+                return
+            await asyncio.sleep(0.01)
+        raise AssertionError("the loop stopped ticking")
+
+    sup.interval_s = 0.01
+    task = asyncio.create_task(sup.run_forever())
+    await ticks(3)
+    assert calls == []  # not during the start
+    world.now += timedelta(seconds=61)
+    first = world.now
+    await ticks(3)
+    dirs = {"Pie64": "instances/Pie64", "Rome64": "instances/Rome64"}
+    assert calls == [(first, tmp_path.resolve(), dirs, "log-rotation")]
+    world.now += timedelta(hours=23)
+    await ticks(3)
+    assert len(calls) == 1
+    world.now += timedelta(hours=1)
+    await ticks(3)
+    assert len(calls) == 2
+    sup.request_shutdown()
+    await asyncio.wait_for(task, 10)
+
+
+@pytest.mark.asyncio
+async def test_a_stuck_rotation_holds_nothing_up_and_is_not_doubled(sup, world) -> None:
+    import asyncio
+
+    release, started = threading.Event(), []
+
+    def stuck(*_args) -> None:
+        started.append(1)
+        release.wait(60)
+
+    sup._rotate = stuck
+    sup.interval_s = 0.01
+    task = asyncio.create_task(sup.run_forever())
+    try:
+        for _ in range(3000):
+            world.now += timedelta(days=1)
+            if started and world.pings >= 10:
+                break
+            await asyncio.sleep(0.01)
+        assert world.pings >= 10 and started == [1]
+    finally:
+        release.set()
+        sup.request_shutdown()
+        await asyncio.wait_for(task, 10)
+
+
+def test_a_rotation_that_cannot_start_is_logged_and_swallowed(sup, monkeypatch, caplog) -> None:
+    class NoThread:
+        def __init__(self, *a, **k) -> None:
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(L.threading, "Thread", NoThread)
+    sup._rotate_at = T0
+    sup._maybe_rotate_logs()
+    assert "log rotation could not start" in caplog.text
+
+
+def test_a_single_tick_never_rotates(sup, world) -> None:
+    calls = []
+    sup._rotate = lambda *args: calls.append(args)
+    world.now += timedelta(days=30)
+    sup.tick()
+    assert calls == []
+
+
 def test_every_completed_tick_pings_healthchecks(sup, world) -> None:
     sup.tick()
     sup.tick()
