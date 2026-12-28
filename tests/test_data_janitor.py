@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -374,7 +375,9 @@ def test_run_moves_only_the_two_kinds_of_log(tmp_path):
     after = {p: (p.read_bytes(), p.stat().st_mtime) for p in tmp_path.rglob("*") if p.is_file()}
     assert set(before) - set(after) == set(moved)
     new = set(after) - set(before)
-    assert {p.parent for p in new} == {alpha / "archive"}
+    lock = home / "logs" / "log-rotation.lock"
+    assert {p.parent for p in new - {lock}} == {alpha / "archive"}
+    assert after[lock][0] == b""
     assert all(after[p] == before[p] for p in set(before) & set(after))
     assert all(p.exists() for p in (*others, *unregistered))
 
@@ -407,3 +410,44 @@ def test_run_says_what_it_did(tmp_path, caplog):
     with caplog.at_level(logging.INFO, logger="brawlfarm.janitor"):
         J.run(NOW, tmp_path, {"alpha": "instances/alpha"})
     assert "2 session files archived, 0 event logs rolled, 0 problems" in caplog.text
+
+
+def test_a_pass_in_another_process_makes_this_one_wait_for_tomorrow(tmp_path, caplog):
+    # Two brawlfarms can share a home on different ports. Rolling back a failed copy while
+    # the other one appends would cut off lines whose originals are already gone.
+    files = _old_sessions(tmp_path / "instances" / "alpha")
+    dirs = {"alpha": "instances/alpha"}
+    hold = (
+        "import sys, time; from pathlib import Path; from brawlfarm.core import janitor as J\n"
+        "with J._only_pass(Path(sys.argv[1])) as mine:\n"
+        "    print(mine, flush=True); time.sleep(60)"
+    )
+    other = subprocess.Popen(
+        [sys.executable, "-c", hold, str(tmp_path)], stdout=subprocess.PIPE, text=True
+    )
+    try:
+        assert other.stdout.readline().strip() == "True"
+        with caplog.at_level(logging.INFO, logger="brawlfarm.janitor"):
+            J.run(NOW, tmp_path, dirs)
+        assert "another brawlfarm is doing it" in caplog.text
+        assert all(p.exists() for p in files)
+    finally:
+        other.kill()  # the process this test started; its lock must go with it
+        other.communicate()
+    J.run(NOW, tmp_path, dirs)
+    assert [p.exists() for p in files] == [False, False, True, True, True]
+
+
+def test_an_original_that_vanishes_after_the_copy_stays_archived(acct, monkeypatch):
+    files = _old_sessions(acct)
+    real = Path.unlink
+
+    def gone_first(self, missing_ok=False):
+        real(self)
+        real(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", gone_first)
+    out = J.rotate_account(acct, NOW)
+    assert out["moved"] == 2 and out["errors"] == 0
+    assert _archived(acct) == '{"d": 20}\n{"d": 19}\n'
+    assert not files[0].exists()

@@ -23,6 +23,9 @@ Safety:
     removal fails (on Windows, a file somebody has open), the archive is cut back to the
     size it had, so the next day's try does not store the lines twice. Only a process
     killed between the copy and the removal can leave one session in the archive twice.
+  - One pass at a time per home folder, across processes: a pass holds a lock on
+    ``logs/log-rotation.lock``, and one that finds it taken does nothing. Two brawlfarms
+    can share a home on different ports, and one must not cut back what the other added.
   - A failure is logged and skipped. ``run`` never raises.
 
 CLI, for the event history only (the instance table is filled by the supervisor, so from
@@ -38,10 +41,17 @@ import os
 import re
 import shutil
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from brawlfarm.core import config, status
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 log = logging.getLogger("brawlfarm.janitor")
 
@@ -84,6 +94,27 @@ def _inside(path: Path, root: Path) -> bool:
     return path.resolve().is_relative_to(root.resolve())
 
 
+@contextmanager
+def _only_pass(root: Path) -> Iterator[bool]:
+    """Hold the home's rotation lock; yields False when another pass has it. The system
+    lets go of it when the process ends, however it ends. The empty file stays: removing
+    it would let two passes lock two different files."""
+    path = root / "logs" / "log-rotation.lock"
+    if not _inside(path, root):
+        raise OSError(f"{path} leads outside {root}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("ab") as f:
+        try:
+            if sys.platform == "win32":
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        yield True  # closing the file releases it
+
+
 def _end_line(f) -> None:
     """Close an unfinished last line, so two sessions never share one."""
     if f.seek(0, os.SEEK_END):
@@ -105,7 +136,7 @@ def _fold(src: Path, dst: Path) -> None:
             _end_line(out)
             out.flush()
             os.fsync(out.fileno())
-        src.unlink()
+        src.unlink(missing_ok=True)  # already gone: the archive now has the only copy
     except OSError:
         if dst.exists():
             os.truncate(dst, before)
@@ -217,8 +248,12 @@ def run(now: datetime, root: Path, data_dirs: dict[str, str]) -> None:
     """One whole pass. It takes everything it needs as arguments because it runs on its own
     thread, where a settings change could swap config's globals halfway. Never raises."""
     try:
-        sessions = rotate_all(now, root=root, data_dirs=data_dirs)
-        big = rotate_big_logs(now, root=root)
+        with _only_pass(root) as mine:
+            if not mine:
+                log.info("log rotation: another brawlfarm is doing it, skipped")
+                return
+            sessions = rotate_all(now, root=root, data_dirs=data_dirs)
+            big = rotate_big_logs(now, root=root)
         log.info(
             "log rotation: %d session files archived, %d event logs rolled, %d problems",
             sum(s["moved"] for s in sessions.values()),
@@ -233,15 +268,22 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Rotate old session JSONL into monthly archives")
     ap.add_argument("--dry-run", action="store_true", help="report what would move, change nothing")
     args = ap.parse_args(argv)
-    now = datetime.now()
-    results = rotate_all(now, dry_run=args.dry_run)
-    tag = "[dry-run] " if args.dry_run else ""
+    with _only_pass(_root()) as mine:
+        if not mine:
+            print("another rotation is running, try again in a minute")
+            return 1
+        return _report(datetime.now(), dry_run=args.dry_run)
+
+
+def _report(now: datetime, *, dry_run: bool) -> int:
+    results = rotate_all(now, dry_run=dry_run)
+    tag = "[dry-run] " if dry_run else ""
     for name, s in results.items():
         print(
             f"{tag}{name}: moved={s['moved']} skipped_recent={s['skipped_recent']} "
             f"kept_newest={s['kept_newest']} errors={s['errors']}"
         )
-    for name, s in rotate_big_logs(now, dry_run=args.dry_run).items():
+    for name, s in rotate_big_logs(now, dry_run=dry_run).items():
         print(f"{tag}{name}: rolled={s['rolled']} skipped={s['skipped']} errors={s['errors']}")
     return 0
 
